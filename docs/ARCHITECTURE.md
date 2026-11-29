@@ -66,3 +66,22 @@ One repository, two logically separated applications.
    SMTP email delivery is an optional documented upgrade.
 4. **Security in depth.** UI hides what users should not do, server endpoints
    re-check permissions, and PostgreSQL Row Level Security is the final wall.
+
+## SEO layer (Phase 5)
+
+All SEO machinery lives in `src/lib/seo.ts`; `PublicLayout.astro` renders it
+on every public page.
+
+| Feature | Endpoint / mechanism | Notes |
+| --- | --- | --- |
+| Sitemap | `GET /sitemap.xml` | Dynamic — static pages + topics + authors + every published article, with `lastmod` from `updated_at`. |
+| RSS feed | `GET /rss.xml` | RSS 2.0, latest 20 articles, `<atom:link rel="self">`, 1 h cache. |
+| robots.txt | `GET /robots.txt` | Allows public pages, disallows `/studio` and `/api/`, points to the sitemap. |
+| Canonical URL | `<link rel="canonical">` + `og:url` | Every page, via `PublicLayout`'s `canonicalPath` prop. |
+| Open Graph / Twitter | meta tags in `PublicLayout` | `og:image` is deferred until the media library (Phase 8) supplies real images. |
+| JSON-LD | `<script type="application/ld+json">` | Organization on every page; WebSite + SearchAction on home; NewsArticle/BlogPosting + BreadcrumbList on articles; Person on author pages. |
+
+The canonical origin resolves in this order: `PUBLIC_SITE_URL` env var →
+`site` in `astro.config.mjs` (ignored while it is a placeholder) →
+`http://localhost:4321`. Set `PUBLIC_SITE_URL` to the production domain in
+Cloudflare when Phase 6 (deployment) lands.
