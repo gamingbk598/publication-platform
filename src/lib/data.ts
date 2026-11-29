@@ -22,11 +22,12 @@ import * as sample from './sample-data';
  * not configured (fresh clone, CI, design review) the same helpers fall back
  * to the in-memory sample data with identical shapes — pages never notice.
  *
- * Every article arrives with its `category` and `author` resolved from the
- * same joined query, so cards and layouts need no secondary lookups.
+ * Every article arrives with its `category`, `author` and `featured_image`
+ * resolved from the same joined query, so cards and layouts need no
+ * secondary lookups.
  */
 
-// ── Row shapes returned by PostgREST ───────────────────────────────────────
+// ── Row shapes returned by PostgREST ──────────────────────────────────────
 
 interface CategoryRow {
   id: string;
@@ -64,18 +65,27 @@ interface ArticleRow {
   updated_at: string | null;
   event_date: string | null;
   location: string | null;
+  image_caption: string | null;
   category: CategoryRow | null;
   author: ProfileRow | null;
+  featured_image: MediaRow | null;
   article_tags: { tags: { slug: string; name: string } | null }[];
   article_sources: { name: string; url: string | null }[];
+}
+
+interface MediaRow {
+  id: string;
+  url: string;
+  alt_text: string | null;
 }
 
 const ARTICLE_SELECT = `
   id, slug, title, subtitle, excerpt, content_type, reading_minutes, status,
   featured, editors_pick, breaking, body, published_at, updated_at,
-  event_date, location,
+  event_date, location, image_caption,
   category:categories(id, name, slug, description),
   author:profiles!author_id(id, username, display_name, title, bio, expertise, socials, role, created_at),
+  featured_image:media!articles_featured_image_id_fkey(id, url, alt_text),
   article_tags(tags(slug, name)),
   article_sources(name, url)
 `;
@@ -86,7 +96,7 @@ const PROFILE_SELECT =
 // ── Mapping helpers ────────────────────────────────────────────────────────
 
 /** Categories in the database carry no gradient; pick one deterministically
- * from the slug so the image placeholder stays stable across renders. */
+ *  from the slug so the image placeholder stays stable across renders. */
 const GRADIENTS = [
   'from-sky-200 to-indigo-300',
   'from-violet-200 to-purple-300',
@@ -149,6 +159,10 @@ function toArticle(row: ArticleRow): ArticleWithRelations {
     updatedAt: row.updated_at ?? undefined,
     readingMinutes: row.reading_minutes,
     body: Array.isArray(row.body) ? (row.body as ContentBlock[]) : [],
+    imageCaption: row.image_caption ?? '',
+    featuredImage: row.featured_image
+      ? { id: row.featured_image.id, url: row.featured_image.url, altText: row.featured_image.alt_text ?? '' }
+      : null,
     category,
     author,
   };
@@ -189,7 +203,7 @@ function report(error: { message: string } | null, where: string) {
   if (error) console.error(`[data] ${where}: ${error.message}`);
 }
 
-// ── Articles ───────────────────────────────────────────────────────────────
+// ── Articles ───────────────────────────────────────────────────────────
 
 export async function getLatest(limit = 10): Promise<ArticleWithRelations[]> {
   const sb = client();
@@ -335,7 +349,7 @@ export async function getPublishedCountsByCategory(): Promise<Record<string, num
   return counts;
 }
 
-// ── Categories ─────────────────────────────────────────────────────────────
+// ── Categories ─────────────────────────────────────────────────────────
 
 export async function getCategories(): Promise<Category[]> {
   const sb = client();
@@ -362,7 +376,7 @@ export async function getCategory(slug: string): Promise<Category | undefined> {
   return data ? toCategory(data as CategoryRow) ?? undefined : undefined;
 }
 
-// ── Authors ────────────────────────────────────────────────────────────────
+// ── Authors ────────────────────────────────────────────────────────────
 
 /** The public team page: active members who write. */
 export async function getAuthors(): Promise<Author[]> {
@@ -402,7 +416,7 @@ export async function getAuthorById(id: string): Promise<Author | undefined> {
   return data ? toAuthor(data as ProfileRow) ?? undefined : undefined;
 }
 
-// ── Pure helpers (shared by both backends) ─────────────────────────────────
+// ── Pure helpers (shared by both backends) ─────────────────────
 
 export const formatDate = sample.formatDate;
 export type { ArticleWithRelations };
