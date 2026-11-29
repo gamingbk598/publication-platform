@@ -99,13 +99,19 @@ export function sanitizeBlocks(input: unknown): ContentBlock[] {
           code: typeof b.code === 'string' ? b.code.slice(0, 20_000) : '',
         });
         break;
-      case 'image':
-        // Phase 8 (R2 media). Accepted but rendered as a placeholder.
+      case 'image': {
+        // Media library (Phase 8): only http(s) URLs from the library are kept;
+        // an image block without a URL is dropped (nothing to render).
+        const url =
+          typeof b.url === 'string' && /^https?:\/\//i.test(b.url) ? b.url.slice(0, 2048) : undefined;
+        if (!url) break;
         out.push({
           type: 'image',
+          url,
           caption: typeof b.caption === 'string' ? b.caption.slice(0, 300) : undefined,
         });
         break;
+      }
       default:
         break; // unknown block type → dropped
     }

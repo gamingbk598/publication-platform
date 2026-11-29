@@ -15,6 +15,8 @@ import {
  *       editable state. Status changes go through the /transition endpoint.
  */
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export const GET: APIRoute = async ({ params, locals }) => {
   if (!locals.supabase || !locals.profile) return json({ error: 'Authentication required' }, 401);
   const sb = locals.supabase;
@@ -24,7 +26,8 @@ export const GET: APIRoute = async ({ params, locals }) => {
     .select(
       `id, slug, title, subtitle, excerpt, content_type, category_id, author_id, body,
        reading_minutes, status, featured, editors_pick, breaking, event_date, location,
-       published_at, scheduled_at, updated_at,
+       image_caption, published_at, scheduled_at, updated_at,
+       featured_image:media!articles_featured_image_id_fkey(id, url, alt_text),
        article_tags(tags(id, name, slug))`,
     )
     .eq('id', params.id)
@@ -80,6 +83,23 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
   if (typeof body.categoryId === 'string') patch.category_id = body.categoryId || null;
   if (typeof body.eventDate === 'string') patch.event_date = body.eventDate || null;
   if (typeof body.location === 'string') patch.location = body.location.slice(0, 120);
+  if (typeof body.imageCaption === 'string') patch.image_caption = body.imageCaption.slice(0, 300);
+
+  // Hero image from the media library: a media row id, or null/'' to clear.
+  if (body.featuredImageId !== undefined) {
+    const value = body.featuredImageId;
+    if (value === null || value === '') {
+      patch.featured_image_id = null;
+    } else if (typeof value === 'string' && UUID_RE.test(value)) {
+      // Exists-check under the caller's session (media is world-readable, so
+      // this is a plain FK sanity check; Postgres enforces the real FK).
+      const { data: media } = await sb.from('media').select('id').eq('id', value).maybeSingle();
+      if (!media) return json({ error: 'Unknown image' }, 400);
+      patch.featured_image_id = value;
+    } else {
+      return json({ error: 'Invalid image id' }, 400);
+    }
+  }
 
   if (Array.isArray(body.body)) {
     const blocks = sanitizeBlocks(body.body);

@@ -29,6 +29,8 @@ const CONTENT_TYPES = [
   'explainer',
 ];
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export const POST: APIRoute = async ({ request, locals }) => {
   if (!locals.supabase || !locals.profile) return json({ error: 'Authentication required' }, 401);
   const sb = locals.supabase;
@@ -78,6 +80,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
       location:
         contentType === 'news' && typeof body.location === 'string'
           ? body.location.slice(0, 120)
+          : null,
+      image_caption:
+        typeof body.imageCaption === 'string' ? body.imageCaption.slice(0, 300) : '',
+      featured_image_id:
+        typeof body.featuredImageId === 'string' && UUID_RE.test(body.featuredImageId)
+          ? body.featuredImageId
           : null,
       last_edited_by: profile.id,
     })
