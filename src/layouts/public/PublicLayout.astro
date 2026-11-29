@@ -2,13 +2,31 @@
 import '../../styles/global.css';
 import SiteHeader from '../../components/navigation/SiteHeader.astro';
 import SiteFooter from '../../components/common/SiteFooter.astro';
+import { absoluteUrl, organizationJsonLd, SITE_NAME } from '../../lib/seo';
 
 interface Props {
   title: string;
   description?: string;
+  /** Path (starting with '/') this page is canonical for — used for the
+   *  canonical link and og:url tags. Defaults to the current URL path. */
+  canonicalPath?: string;
+  /** Open Graph type: "website" (default) or "article". */
+  ogType?: 'website' | 'article';
+  /** Extra schema.org JSON-LD objects for this page (article, breadcrumb…). */
+  jsonLd?: Record<string, unknown>[];
 }
 
-const { title, description = 'A blogging and news channel — stories you will actually want to talk about.' } = Astro.props;
+const {
+  title,
+  description = 'A blogging and news channel — stories you will actually want to talk about.',
+  canonicalPath,
+  ogType = 'website',
+  jsonLd = [],
+} = Astro.props;
+
+const canonicalUrl = absoluteUrl(canonicalPath ?? Astro.url.pathname);
+// The Organization entity is site-wide; pages add their own on top.
+const allJsonLd = [organizationJsonLd(), ...jsonLd];
 ---
 
 <!doctype html>
@@ -17,8 +35,29 @@ const { title, description = 'A blogging and news channel — stories you will a
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
+    <meta name="generator" content={Astro.generator} />
+    <link rel="canonical" href={canonicalUrl} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate" type="application/rss+xml" title={SITE_NAME} href={absoluteUrl('/rss.xml')} />
     <title>{title}</title>
+
+    <!-- Open Graph -->
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <!-- og:image arrives with the media library (Phase 8). -->
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+
+    <!-- Structured data (schema.org JSON-LD) -->
+    {allJsonLd.map((entry) => (
+      <script type="application/ld+json" set:html={JSON.stringify(entry)} />
+    ))}
   </head>
   <body class="flex min-h-dvh flex-col bg-paper font-sans text-ink-900 dark:bg-ink-950 dark:text-ink-50">
     <SiteHeader />

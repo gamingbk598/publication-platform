@@ -11,6 +11,7 @@ import {
   getPublishedCountsByCategory,
   formatDate,
 } from '../lib/data';
+import { websiteJsonLd } from '../lib/seo';
 
 const [featured, latest, picks, allCategories, counts] = await Promise.all([
   getFeatured(),
@@ -29,7 +30,12 @@ const sections = await Promise.all(
 );
 ---
 
-<PublicLayout title="Did You Hear? — Blogging and news" description="A blogging and news channel: reporting, explainers, guides, and takes worth sharing.">
+<PublicLayout
+  title="Did You Hear? — Blogging and news"
+  description="A blogging and news channel: reporting, explainers, guides, and takes worth sharing."
+  canonicalPath="/"
+  jsonLd={[websiteJsonLd()]}
+>
   {featured && (
     <section class="mx-auto max-w-6xl px-4 pt-10">
       <a href={`/article/${featured.slug}`} class="group grid gap-6 md:grid-cols-2 md:items-center">
