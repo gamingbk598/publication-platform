@@ -40,7 +40,7 @@ export type ContentBlock =
   | { type: 'quote'; text: string; attribution?: string }
   | { type: 'list'; ordered: boolean; items: string[] }
   | { type: 'code'; language: string; code: string }
-  | { type: 'image'; caption?: string };
+  | { type: 'image'; url?: string; caption?: string };
 
 export interface Author {
   id: string;
@@ -59,9 +59,16 @@ export interface Category {
   name: string;
   slug: string;
   description: string;
-  /** Tailwind gradient classes used by the image placeholder until real
-   *  images arrive with Cloudflare R2 in Phase 8. */
+  /** Tailwind gradient classes for the placeholder shown when an article
+   *  has no uploaded image yet. */
   placeholderGradient: string;
+}
+
+/** An image from the media library (Supabase Storage + public.media row). */
+export interface ArticleImage {
+  id: string;
+  url: string;
+  altText: string;
 }
 
 export interface Article {
@@ -82,13 +89,29 @@ export interface Article {
   updatedAt?: string;
   readingMinutes: number;
   body: ContentBlock[];
+  /** Caption shown under the hero image (articles.image_caption). */
+  imageCaption?: string;
+  /** Uploaded hero image, resolved from articles.featured_image_id. */
+  featuredImage?: ArticleImage | null;
   /** News-specific fields (Phase 6 expands these). */
   news?: {
     eventDate?: string;
     location?: string;
     sources: { name: string; url?: string }[];
   };
+  /**
+   * Resolved relations. The data layer (lib/data.ts) attaches these so that
+   * cards and pages never need a second lookup — they arrive in the same
+   * joined query from Supabase (or from the in-memory sample data).
+   */
+  category?: Category | null;
+  author?: Author | null;
 }
+
+export type ArticleWithRelations = Article & {
+  category: Category | null;
+  author: Author | null;
+};
 
 export interface Tag {
   slug: string;

@@ -1,6 +1,5 @@
 ---
 import type { Article } from '../../types/article';
-import { getCategory } from '../../lib/sample-data';
 
 interface Props {
   article: Article;
@@ -8,14 +7,25 @@ interface Props {
 }
 
 const { article, label } = Astro.props;
-const category = getCategory(article.categorySlug);
+const category = article.category ?? null;
+const image = article.featuredImage;
 ---
 
-<div
-  class={`flex items-center justify-center bg-gradient-to-br ${category?.placeholderGradient ?? 'from-ink-200 to-ink-300'} dark:opacity-80`}
-  aria-hidden="true"
->
-  <span class="font-display text-3xl font-bold text-ink-950/40">
-    {label ?? article.contentType.toUpperCase()}
-  </span>
-</div>
+{image?.url ? (
+  <img
+    src={image.url}
+    alt={image.altText || article.title}
+    loading="lazy"
+    decoding="async"
+    class="h-full w-full object-cover"
+  />
+) : (
+  <div
+    class={`flex items-center justify-center bg-gradient-to-br ${category?.placeholderGradient ?? 'from-ink-200 to-ink-300'} dark:opacity-80`}
+    aria-hidden="true"
+  >
+    <span class="font-display text-3xl font-bold text-ink-950/40">
+      {label ?? article.contentType.toUpperCase()}
+    </span>
+  </div>
+)}
