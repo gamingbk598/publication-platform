@@ -43,14 +43,18 @@ const { blocks } = Astro.props;
           </div>
         );
       case 'image':
-        return (
+        return block.url ? (
           <figure class="mt-8">
-            <div class="flex aspect-video items-center justify-center rounded-card border border-dashed border-ink-300 bg-ink-50 text-sm text-ink-400 dark:bg-ink-900">
-              Image — arrives with the media library (Phase 8)
-            </div>
+            <img
+              src={block.url}
+              alt={block.caption ?? ''}
+              loading="lazy"
+              decoding="async"
+              class="w-full rounded-card"
+            />
             {block.caption && <figcaption class="mt-2 text-center text-sm text-ink-400">{block.caption}</figcaption>}
           </figure>
-        );
+        ) : null;
       default:
         return null;
     }

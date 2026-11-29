@@ -7,7 +7,9 @@
     "node": ">=20"
   },
   "scripts": {
+    "predev": "node scripts/og-default.mjs",
     "dev": "astro dev",
+    "prebuild": "node scripts/og-default.mjs",
     "build": "astro build",
     "preview": "astro preview",
     "deploy": "npm run build && wrangler deploy",

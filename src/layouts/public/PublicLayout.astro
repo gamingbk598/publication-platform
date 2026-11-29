@@ -12,6 +12,9 @@ interface Props {
   canonicalPath?: string;
   /** Open Graph type: "website" (default) or "article". */
   ogType?: 'website' | 'article';
+  /** Social sharing image — an absolute URL (uploaded image or the site
+   *  default). Emitted as og:image + twitter:image. */
+  imageUrl?: string;
   /** Extra schema.org JSON-LD objects for this page (article, breadcrumb…). */
   jsonLd?: Record<string, unknown>[];
 }
@@ -21,12 +24,15 @@ const {
   description = 'A blogging and news channel — stories you will actually want to talk about.',
   canonicalPath,
   ogType = 'website',
+  imageUrl,
   jsonLd = [],
 } = Astro.props;
 
 const canonicalUrl = absoluteUrl(canonicalPath ?? Astro.url.pathname);
 // The Organization entity is site-wide; pages add their own on top.
 const allJsonLd = [organizationJsonLd(), ...jsonLd];
+// Every share card gets an image: the article's upload, or the branded default.
+const socialImageUrl = imageUrl ?? absoluteUrl('/og-default.png');
 ---
 
 <!doctype html>
@@ -47,12 +53,15 @@ const allJsonLd = [organizationJsonLd(), ...jsonLd];
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonicalUrl} />
-    <!-- og:image arrives with the media library (Phase 8). -->
+    <meta property="og:image" content={socialImageUrl} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
 
     <!-- Twitter -->
-    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:card" content={imageUrl ? 'summary_large_image' : 'summary'} />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={socialImageUrl} />
 
     <!-- Structured data (schema.org JSON-LD) -->
     {allJsonLd.map((entry) => (

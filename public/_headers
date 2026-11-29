@@ -10,3 +10,8 @@
 # The favicon can change with a redeploy; one day is plenty.
 /favicon.svg
   Cache-Control: public, max-age=86400
+
+# Branded default social share card (Phase 8). Regenerates only with a
+# redeploy, so a day of browser caching is fine.
+/og-default.png
+  Cache-Control: public, max-age=86400

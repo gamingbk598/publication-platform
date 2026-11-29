@@ -37,6 +37,7 @@ const breadcrumbItems = [
   description={article.excerpt}
   canonicalPath={canonicalPath}
   ogType="article"
+  imageUrl={article.featuredImage?.url}
   jsonLd={[articleJsonLd(article), breadcrumbJsonLd(breadcrumbItems)]}
 >
   <div class="mx-auto max-w-3xl px-4 py-10">
@@ -88,14 +89,29 @@ const breadcrumbItems = [
       </div>
     )}
 
-    <figure class="mt-8">
-      <div class="aspect-video overflow-hidden rounded-card">
-        <ImagePlaceholder article={article} />
-      </div>
-      <figcaption class="mt-2 text-center text-sm text-ink-400">
-        Featured image placeholder — real images arrive with the media library (Phase 8).
-      </figcaption>
-    </figure>
+    {article.featuredImage?.url ? (
+      <figure class="mt-8">
+        <div class="aspect-video overflow-hidden rounded-card">
+          <img
+            src={article.featuredImage.url}
+            alt={article.featuredImage.altText || article.title}
+            class="h-full w-full object-cover"
+          />
+        </div>
+        {article.imageCaption && (
+          <figcaption class="mt-2 text-center text-sm text-ink-400">{article.imageCaption}</figcaption>
+        )}
+      </figure>
+    ) : (
+      <figure class="mt-8">
+        <div class="aspect-video overflow-hidden rounded-card">
+          <ImagePlaceholder article={article} />
+        </div>
+        <figcaption class="mt-2 text-center text-sm text-ink-400">
+          Add a featured image in the studio editor to replace this placeholder.
+        </figcaption>
+      </figure>
+    )}
 
     <div class="mt-10">
       <ArticleBody blocks={article.body} />
