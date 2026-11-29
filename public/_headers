@@ -1,0 +1,12 @@
+# Cache rules for Cloudflare Workers static assets (Phase 7).
+#
+# Files under /_astro/ have content-hashed filenames: if the file content
+# changes, the filename changes, so the URL can never serve stale data.
+# That makes them safe to cache "forever" (one year) in every browser,
+# CDN and proxy — repeat visits load JS/CSS without a single request.
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The favicon can change with a redeploy; one day is plenty.
+/favicon.svg
+  Cache-Control: public, max-age=86400

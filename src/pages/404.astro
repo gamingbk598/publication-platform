@@ -1,5 +1,13 @@
 ---
 import PublicLayout from '../layouts/public/PublicLayout.astro';
+
+/**
+ * Static 404 (Phase 7): prerendered at build time and served straight from
+ * Cloudflare's asset store — no Worker invocation, no database round trip.
+ * Content is purely static, so it can only ever be stale if the layout
+ * itself changes (a redeploy refreshes it).
+ */
+export const prerender = true;
 ---
 
 <PublicLayout title="Page not found — Did You Hear?">

@@ -1,14 +1,25 @@
 import type { MiddlewareResponseHandler } from 'astro';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { createSupabaseSsrClient, isSupabaseConfigured } from './lib/supabase/ssr';
+import {
+  isCacheablePublicRequest,
+  readEdgeCache,
+  writeEdgeCache,
+} from './lib/edge-cache';
 
 /**
  * Global middleware.
  *
- * Protects every /studio page and /api/studio endpoint:
- *   1. Refreshes the Supabase session cookie (silent token rotation).
- *   2. Loads the signed-in user's profile from the database.
- *   3. Blocks unauthenticated or deactivated users.
+ * Two jobs, in order:
+ *
+ * 1. EDGE CACHE (Phase 7) — public pages are served from the Cloudflare edge
+ *    cache when possible; only misses actually render. See src/lib/edge-cache.
+ *    Never active for /studio, /api, query strings, or non-GET requests.
+ *
+ * 2. STUDIO PROTECTION — protects every /studio page and /api/studio endpoint:
+ *   - Refreshes the Supabase session cookie (silent token rotation).
+ *   - Loads the signed-in user's profile from the database.
+ *   - Blocks unauthenticated or deactivated users.
  *
  * Public exceptions: /studio/login, /studio/invite/*, and the invitation
  * acceptance endpoint (people accepting an invite have no session yet).
@@ -16,6 +27,9 @@ import { createSupabaseSsrClient, isSupabaseConfigured } from './lib/supabase/ss
  * Security layering: this is the UI/UX layer. Every server endpoint still
  * re-checks permissions, and Row Level Security is the final wall — see
  * supabase/migrations/0003_rls.sql.
+ *
+ * Edge caching is skipped entirely in dev (import.meta.env.PROD gate) so
+ * local edits always show instantly.
  */
 
 export interface StudioProfile {
@@ -51,7 +65,19 @@ export const onRequest: MiddlewareResponseHandler = async (context, next) => {
 
   const isStudio = path.startsWith('/studio');
   const isStudioApi = path.startsWith('/api/studio');
-  if (!isStudio && !isStudioApi) return next();
+
+  // ── Public request: edge cache first (Phase 7). ─────────────────────────
+  // Dev mode is excluded so `astro dev` always shows the latest edits.
+  // Studio routes never reach this branch — their auth checks below must run
+  // BEFORE any page rendering.
+  if (!isStudio && !isStudioApi) {
+    if (import.meta.env.PROD && isCacheablePublicRequest(url, request)) {
+      const hit = await readEdgeCache(request);
+      if (hit) return hit;
+      return writeEdgeCache(request, await next());
+    }
+    return next();
+  }
 
   // Routes that must work without a session.
   if (PUBLIC_STUDIO_PATHS.some((p) => path.startsWith(p))) {

@@ -5,12 +5,13 @@ import cloudflare from '@astrojs/cloudflare';
 import tailwindcss from '@tailwindcss/vite';
 
 // Cloudflare recommends Workers for new Astro deployments.
-// `output: 'server'` runs every page through the Worker; individual public
-// pages will be marked `prerender` later (Phase 7) where static is better.
+// `output: 'server'` keeps every page dynamic (multi-author content changes
+// without rebuilds); Phase 7 adds an edge cache for public pages and marks
+// truly static pages (404) as prerendered.
 export default defineConfig({
   output: 'server',
-  // Updated to the real workers.dev URL once the first deploy is done.
-  site: 'https://publication-platform.example.workers.dev',
+  // The real workers.dev URL assigned at first deploy (Phase 6).
+  site: 'https://publication-platform.did-you-hear.workers.dev',
   adapter: cloudflare({
     imageService: 'passthrough',
   }),
