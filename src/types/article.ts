@@ -93,6 +93,14 @@ export interface Article {
   imageCaption?: string;
   /** Uploaded hero image, resolved from articles.featured_image_id. */
   featuredImage?: ArticleImage | null;
+  /** Optional reader poll (one per article; migration 0007). Set only
+   *  when the article has one — the live state (counts, own vote) is loaded
+   *  by the poll island via /api/polls/state. */
+  poll?: {
+    id: string;
+    question: string;
+    options: { id: string; label: string }[];
+  };
   /** News-specific fields (Phase 6 expands these). */
   news?: {
     eventDate?: string;

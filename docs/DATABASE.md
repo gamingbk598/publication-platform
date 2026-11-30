@@ -69,8 +69,8 @@ Anonymous, one vote per reader — no account required:
 There is no cron job. An article is publicly visible when
 `status = 'published' AND published_at <= now()`. To schedule, the editor sets
 status `scheduled` with `scheduled_at`, and a small server endpoint flips it
-   to `published` (with `published_at = scheduled_at`) once the time passes —
-   until then both the RLS policy and the query layer keep it invisible.
+to `published` (with `published_at = scheduled_at`) once the time passes —
+until then both the RLS policy and the query layer keep it invisible.
 
 ## Full-text search
 
