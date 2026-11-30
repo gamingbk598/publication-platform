@@ -1,0 +1,23 @@
+---
+import DashboardLayout from '../../layouts/dashboard/DashboardLayout.astro';
+import CategoryManager from '../../components/studio/CategoryManager';
+
+/**
+ * /studio/categories — manage the publication's sections (editors + owner).
+ * Authors are redirected to their dashboard; the API re-checks the role,
+ * and RLS is the final wall.
+ */
+
+const profile = Astro.locals.profile!;
+if (profile.role === 'author') return Astro.redirect('/studio');
+---
+
+<DashboardLayout title="Categories — Did You Hear? Studio">
+  <div class="mb-6">
+    <h1 class="font-display text-2xl font-bold text-ink-950">Categories</h1>
+    <p class="mt-1 text-xs text-ink-400">
+      Sections of the publication. Order controls where they appear on the site.
+    </p>
+  </div>
+  <CategoryManager client:load />
+</DashboardLayout>

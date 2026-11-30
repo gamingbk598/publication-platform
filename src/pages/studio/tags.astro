@@ -1,0 +1,23 @@
+---
+import DashboardLayout from '../../layouts/dashboard/DashboardLayout.astro';
+import TagManager from '../../components/studio/TagManager';
+
+/**
+ * /studio/tags — manage tags (editors + owner). Authors attach existing
+ * tags in the article editor; only editors create, rename or delete them.
+ */
+
+const profile = Astro.locals.profile!;
+if (profile.role === 'author') return Astro.redirect('/studio');
+---
+
+<DashboardLayout title="Tags — Did You Hear? Studio">
+  <div class="mb-6">
+    <h1 class="font-display text-2xl font-bold text-ink-950">Tags</h1>
+    <p class="mt-1 text-xs text-ink-400">
+      Free-form labels authors attach to articles. Deleting a tag removes it
+      from those articles — it never changes article text.
+    </p>
+  </div>
+  <TagManager client:load />
+</DashboardLayout>

@@ -1,0 +1,111 @@
+---
+import DashboardLayout from '../../layouts/dashboard/DashboardLayout.astro';
+
+/**
+ * /studio/audit — who did what, when (owner only; RLS restricts audit_logs
+ * reads to the owner, so this page simply shows nothing for anyone else —
+ * but we redirect early for a cleaner experience).
+ *
+ * Server-rendered, no interactivity needed: newest first, paginated.
+ */
+
+const profile = Astro.locals.profile!;
+if (profile.role !== 'owner') return Astro.redirect('/studio');
+
+const sb = Astro.locals.supabase!;
+const PAGE = 50;
+const offset = Math.max(0, Number(Astro.url.searchParams.get('offset')) || 0);
+
+const { data: logs } = await sb
+  .from('audit_logs')
+  .select('id, actor_id, action, entity_type, entity_id, details, created_at')
+  .order('created_at', { ascending: false })
+  .range(offset, offset + PAGE - 1);
+
+const entries = logs ?? [];
+
+// Resolve actor names in a second query (avoids guessing FK join names).
+const actorIds = [...new Set(entries.map((e) => e.actor_id).filter((id): id is string => !!id))];
+const actors = new Map<string, string>();
+if (actorIds.length > 0) {
+  const { data: profileRows } = await sb
+    .from('profiles')
+    .select('id, display_name, username')
+    .in('id', actorIds);
+  for (const p of profileRows ?? []) actors.set(p.id, p.display_name || `@${p.username}`);
+}
+
+const hasMore = entries.length === PAGE;
+const prevOffset = Math.max(0, offset - PAGE);
+const fmtDate = (iso: string) =>
+  new Date(iso).toLocaleString('en-GB', {
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+---
+
+<DashboardLayout title="Audit log — Did You Hear? Studio">
+  <div class="mb-6">
+    <h1 class="font-display text-2xl font-bold text-ink-950">Audit log</h1>
+    <p class="mt-1 text-xs text-ink-400">
+      Editorial actions recorded automatically — invitations, categories, tags,
+      media, settings, publishing.
+    </p>
+  </div>
+
+  <div class="rounded-card border border-ink-200 bg-white">
+    {entries.length === 0 ? (
+      <p class="px-6 py-10 text-center text-sm text-ink-400">
+        {offset === 0
+          ? 'Nothing recorded yet — actions will appear here as the team works.'
+          : 'No more entries.'}
+      </p>
+    ) : (
+      <ul class="divide-y divide-ink-100">
+        {entries.map((e) => (
+          <li class="px-6 py-4">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <p class="text-sm font-medium text-ink-900">
+                <span class="rounded-full bg-ink-100 px-2 py-0.5 text-xs font-semibold text-ink-700">
+                  {e.action}
+                </span>
+                <span class="ml-2 text-xs uppercase tracking-wide text-ink-400">{e.entity_type}</span>
+              </p>
+              <p class="text-xs text-ink-400">{fmtDate(e.created_at)}</p>
+            </div>
+            <p class="mt-1 text-xs text-ink-500">
+              {e.actor_id ? actors.get(e.actor_id) ?? 'Member' : 'System'}
+            </p>
+            {Object.keys(e.details ?? {}).length > 0 && (
+              <pre class="mt-2 max-w-full overflow-x-auto rounded-card bg-ink-50 px-3 py-2 text-[11px] leading-relaxed text-ink-600">{JSON.stringify(e.details, null, 1)}</pre>
+            )}
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+
+  {(offset > 0 || hasMore) && (
+    <div class="mt-4 flex gap-2">
+      {offset > 0 && (
+        <a
+          href={`/studio/audit?offset=${prevOffset}`}
+          class="rounded-card border border-ink-300 bg-white px-4 py-2 text-sm font-semibold text-ink-700 transition hover:bg-ink-100"
+        >
+          ← Newer
+        </a>
+      )}
+      {hasMore && (
+        <a
+          href={`/studio/audit?offset=${offset + PAGE}`}
+          class="rounded-card border border-ink-300 bg-white px-4 py-2 text-sm font-semibold text-ink-700 transition hover:bg-ink-100"
+        >
+          Older →
+        </a>
+      )}
+    </div>
+  )}
+</DashboardLayout>

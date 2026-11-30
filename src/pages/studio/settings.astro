@@ -1,0 +1,43 @@
+---
+import DashboardLayout from '../../layouts/dashboard/DashboardLayout.astro';
+import SettingsForm from '../../components/studio/SettingsForm';
+
+/**
+ * /studio/settings — the publication's identity (owner only). Saved values
+ * power the public header, footer and meta tags; every field falls back to
+ * safe defaults, so the site can never render "blank".
+ */
+
+const profile = Astro.locals.profile!;
+if (profile.role !== 'owner') return Astro.redirect('/studio');
+
+const sb = Astro.locals.supabase!;
+const { data: row } = await sb
+  .from('site_settings')
+  .select('value')
+  .eq('key', 'site')
+  .maybeSingle();
+
+const raw = (row?.value ?? {}) as Record<string, unknown>;
+const initialSite = {
+  name: typeof raw.name === 'string' && raw.name.trim() ? raw.name : 'Did You Hear?',
+  tagline: typeof raw.tagline === 'string' ? raw.tagline : '',
+  description: typeof raw.description === 'string' ? raw.description : '',
+  socials: Array.isArray(raw.socials)
+    ? (raw.socials as { label: string; url: string }[]).filter(
+        (s) => s && typeof s.label === 'string' && typeof s.url === 'string',
+      )
+    : [],
+};
+---
+
+<DashboardLayout title="Settings — Did You Hear? Studio">
+  <div class="mb-6">
+    <h1 class="font-display text-2xl font-bold text-ink-950">Site settings</h1>
+    <p class="mt-1 text-xs text-ink-400">
+      The publication's identity. Changes appear on the live site within a
+      few minutes (cached at the edge).
+    </p>
+  </div>
+  <SettingsForm client:load initialSite={initialSite} />
+</DashboardLayout>

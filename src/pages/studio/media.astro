@@ -1,0 +1,23 @@
+---
+import DashboardLayout from '../../layouts/dashboard/DashboardLayout.astro';
+import MediaLibrary from '../../components/studio/MediaLibrary';
+
+/**
+ * /studio/media — the media library. Everyone can browse and edit their own
+ * uploads' alt text / captions; deleting any image is editors+ only.
+ */
+
+const profile = Astro.locals.profile!;
+const canDelete = profile.role === 'owner' || profile.role === 'editor';
+---
+
+<DashboardLayout title="Media — Did You Hear? Studio">
+  <div class="mb-6">
+    <h1 class="font-display text-2xl font-bold text-ink-950">Media library</h1>
+    <p class="mt-1 text-xs text-ink-400">
+      Every image uploaded from the article editor. Good alt text keeps the
+      site accessible — and helps search engines understand your images.
+    </p>
+  </div>
+  <MediaLibrary client:load canDelete={canDelete} />
+</DashboardLayout>
