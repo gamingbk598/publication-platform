@@ -69,23 +69,26 @@ export function bodyToText(article: ArticleWithRelations): string {
 
 // ── JSON-LD builders ───────────────────────────────────────────────────────
 
-/** Organization + publisher identity, referenced by every article. */
-export function organizationJsonLd() {
+/**
+ * Organization entity. `siteName` comes from /studio/settings (owner-editable)
+ * with a safe fallback to the hard-coded default.
+ */
+export function organizationJsonLd(siteName: string = SITE_NAME) {
   return {
     '@context': 'https://schema.org',
     '@type': 'Organization',
-    name: SITE_NAME,
+    name: siteName,
     url: siteUrl(),
     description: SITE_TAGLINE,
   };
 }
 
 /** WebSite entity with a SearchAction — enables sitelinks searchbox. */
-export function websiteJsonLd() {
+export function websiteJsonLd(siteName: string = SITE_NAME) {
   return {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
-    name: SITE_NAME,
+    name: siteName,
     url: siteUrl(),
     description: SITE_TAGLINE,
     potentialAction: {
