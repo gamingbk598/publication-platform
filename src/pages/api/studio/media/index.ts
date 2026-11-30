@@ -30,6 +30,34 @@ const MAX_BYTES = 10_485_760; // 10 MB — matches public.media.size_bytes and t
 
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
 
+/**
+ * GET /api/studio/media — browse the media library.
+ * Query params: q (search in filename / alt text), limit (default 48),
+ * offset (pagination cursor). Returns rows plus the exact total count.
+ */
+export const GET: APIRoute = async ({ url, locals }) => {
+  if (!locals.supabase || !locals.profile) return json({ error: 'Authentication required' }, 401);
+
+  const rawQ = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
+  const limit = Math.min(96, Math.max(1, Number(url.searchParams.get('limit')) || 48));
+  const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+  // Strip PostgREST operators from user input before embedding in `or()`.
+  const q = rawQ.replace(/[%(),*]/g, ' ').trim();
+
+  let query = locals.supabase
+    .from('media')
+    .select('id, url, file_name, mime_type, size_bytes, width, height, alt_text, caption, created_at, uploaded_by(display_name)', { count: 'exact' })
+    .order('created_at', { ascending: false })
+    .range(offset, offset + limit - 1);
+
+  if (q) query = query.or(`file_name.ilike.%${q}%,alt_text.ilike.%${q}%`);
+
+  const { data, error, count } = await query;
+  if (error) return json({ error: error.message }, 500);
+
+  return json({ media: data ?? [], total: count ?? 0, offset, limit });
+};
+
 /** Turns a filename into a safe URL path fragment. */
 function keySafe(name: string): string {
   return (
