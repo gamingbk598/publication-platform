@@ -3,71 +3,300 @@ import DashboardLayout from '../../layouts/dashboard/DashboardLayout.astro';
 import InvitationManager from '../../components/studio/InvitationManager';
 
 /**
- * /studio — the dashboard home. The middleware guarantees a signed-in,
- * active member here (locals.profile). This screen is the Phase 3 deliverable:
- * session, role display, and the invitation system. Content management
- * screens arrive in Phase 4/5.
+ * /studio — the dashboard home: the newsroom at a glance.
+ *
+ * Every query runs under the signed-in user's session, so Row Level
+ * Security decides the scope automatically: authors see their own work,
+ * editors and the owner see the whole newsroom.
+ *
+ * Sections:
+ *  - stat cards (article counts by workflow stage, linked to the filters)
+ *  - "Needs attention" — the queue the current role should act on next
+ *  - recently updated articles
+ *  - recent studio activity (owner only; audit_reads are owner-scoped by RLS)
+ *  - team invitations (editors and the owner)
  */
 
 const profile = Astro.locals.profile!;
 const user = Astro.locals.user!;
+const sb = Astro.locals.supabase!;
 const isEditorOrAbove = profile.role === 'owner' || profile.role === 'editor';
+
+// ── 1. Article counts per status (one lightweight query; RLS scopes it) ──
+const { data: statusRows } = await sb
+  .from('articles')
+  .select('status')
+  .limit(1000);
+const counts = new Map<string, number>();
+for (const row of statusRows ?? []) counts.set(row.status, (counts.get(row.status) ?? 0) + 1);
+const total = statusRows?.length ?? 0;
+const n = (s: string) => counts.get(s) ?? 0;
+const inPipeline = n('submitted') + n('in_review');
+
+// ── 2. Recently updated articles ─────────────────────────────────────────
+const { data: recent } = await sb
+  .from('articles')
+  .select('id, title, status, updated_at, category:categories(name)')
+  .order('updated_at', { ascending: false })
+  .limit(5);
+const recentArticles = recent ?? [];
+
+// ── 3. "Needs attention": role-aware action queue ────────────────────────
+//    Editors/owner → articles awaiting their review. Author → their own
+//    articles sent back for changes. RLS already limits authors to their own.
+const attentionFilter = isEditorOrAbove
+  ? sb
+      .from('articles')
+      .select('id, title, status, updated_at, author:profiles!author_id(display_name)')
+      .in('status', ['submitted', 'in_review'])
+      .order('updated_at', { ascending: false })
+      .limit(5)
+  : sb
+      .from('articles')
+      .select('id, title, status, updated_at, author:profiles!author_id(display_name)')
+      .eq('status', 'changes_requested')
+      .order('updated_at', { ascending: false })
+      .limit(5);
+const { data: attentionRows } = await attentionFilter;
+const attention = attentionRows ?? [];
+
+// ── 4. Recent studio activity (owner only — audit_reads are owner-scoped) ─
+let activity: {
+  id: number;
+  action: string;
+  entity_type: string;
+  created_at: string;
+  actor: string;
+}[] = [];
+if (profile.role === 'owner') {
+  const { data: logs } = await sb
+    .from('audit_logs')
+    .select('id, actor_id, action, entity_type, created_at')
+    .order('created_at', { ascending: false })
+    .limit(5);
+  const entries = logs ?? [];
+  const actorIds = [...new Set(entries.map((e) => e.actor_id).filter((id): id is string => !!id))];
+  const actors = new Map<string, string>();
+  if (actorIds.length > 0) {
+    const { data: profileRows } = await sb
+      .from('profiles')
+      .select('id, display_name, username')
+      .in('id', actorIds);
+    for (const p of profileRows ?? []) actors.set(p.id, p.display_name || `@${p.username}`);
+  }
+  activity = entries.map((e) => ({
+    id: e.id,
+    action: e.action,
+    entity_type: e.entity_type,
+    created_at: e.created_at,
+    actor: e.actor_id ? actors.get(e.actor_id) ?? 'Unknown' : 'System',
+  }));
+}
+
+// ── Formatting helpers ───────────────────────────────────────────────────
+const statusStyles: Record<string, string> = {
+  draft: 'bg-ink-100 text-ink-600',
+  submitted: 'bg-amber-50 text-amber-700',
+  in_review: 'bg-amber-50 text-amber-700',
+  changes_requested: 'bg-orange-50 text-orange-700',
+  approved: 'bg-green-50 text-green-700',
+  scheduled: 'bg-sky-50 text-sky-700',
+  published: 'bg-green-100 text-green-800',
+  rejected: 'bg-accent-50 text-accent-700',
+  archived: 'bg-ink-100 text-ink-400',
+};
+const badge = (s: string) =>
+  `rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${statusStyles[s] ?? 'bg-ink-100 text-ink-600'}`;
+const fmtDate = (iso: string | null) =>
+  iso
+    ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+    : '—';
+const fmtTime = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 ---
 
 <DashboardLayout title="Dashboard — Did You Hear? Studio">
   <div class="space-y-6">
-    <div class="rounded-card border border-ink-200 bg-white p-8">
+    <div>
       <h1 class="font-display text-2xl font-bold text-ink-950">
         Welcome back, {profile.display_name}
       </h1>
-      <p class="mt-2 text-sm text-ink-600">
-        Signed in as <strong>{user.email}</strong>
-        {profile.role === 'owner' && (
-          <>
-            {' '}— you are the <strong>owner</strong> of this publication. You manage the
-            team, settings, and can do everything editors and authors do.
-          </>
-        )}
-        {profile.role === 'editor' && (
-          <>
-            {' '}— as an <strong>editor</strong> you review, edit, and publish articles, and
-            can invite new authors.
-          </>
-        )}
-        {profile.role === 'author' && (
-          <>
-            {' '}— as an <strong>author</strong> you write and submit articles for review.
-            Publishing is done by editors.
-          </>
-        )}
+      <p class="mt-1 text-sm text-ink-500">
+        Signed in as <strong>{user.email}</strong> —
+        {profile.role === 'owner' && ' you own this publication and can do everything.'}
+        {profile.role === 'editor' && ' you review, edit, and publish articles.'}
+        {profile.role === 'author' && ' you write and submit articles for review.'}
       </p>
     </div>
 
+    <!-- ── Stat cards ─────────────────────────────────────────────────── -->
+    <div class="grid grid-cols-2 gap-4 md:grid-cols-5">
+      {
+        [
+          { label: 'Total', value: total, href: '/studio/articles' },
+          { label: 'Drafts', value: n('draft'), href: '/studio/articles?status=draft' },
+          { label: 'In pipeline', value: inPipeline, href: '/studio/articles?status=submitted' },
+          {
+            label: 'Changes requested',
+            value: n('changes_requested'),
+            href: '/studio/articles?status=changes_requested',
+          },
+          { label: 'Published', value: n('published'), href: '/studio/articles?status=published' },
+        ].map((card) => (
+          <a
+            href={card.href}
+            class="rounded-card border border-ink-200 bg-white p-5 transition hover:border-ink-400"
+          >
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-400">{card.label}</p>
+            <p class="mt-2 font-display text-3xl font-bold text-ink-950">{card.value}</p>
+          </a>
+        ))
+      }
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3">
+      <a
+        href="/studio/articles/new"
+        class="rounded-card bg-ink-950 px-4 py-2 text-sm font-semibold text-paper transition hover:bg-ink-800"
+      >
+        + New article
+      </a>
+      <a
+        href="/studio/media"
+        class="rounded-card border border-ink-200 bg-white px-4 py-2 text-sm font-semibold text-ink-700 transition hover:bg-ink-100"
+      >
+        Media library
+      </a>
+    </div>
+
+    <!-- ── Needs attention ───────────────────────────────────────────── -->
+    <section class="rounded-card border border-ink-200 bg-white p-6">
+      <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="font-display text-lg font-bold text-ink-950">
+          {isEditorOrAbove ? 'Awaiting your review' : 'Sent back for changes'}
+        </h2>
+        <a
+          href={isEditorOrAbove ? '/studio/articles?status=submitted' : '/studio/articles?status=changes_requested'}
+          class="text-xs font-semibold text-ink-500 transition hover:text-ink-900"
+        >
+          View all →
+        </a>
+      </div>
+      {attention.length === 0 ? (
+        <p class="text-sm text-ink-400">
+          {isEditorOrAbove
+            ? 'Nothing in the review queue — you are all caught up.'
+            : 'Nothing to revise — you have no articles waiting on changes.'}
+        </p>
+      ) : (
+        <ul class="divide-y divide-ink-100">
+          {attention.map((a) => (
+            <li class="flex items-center justify-between gap-3 py-3">
+              <div class="min-w-0">
+                <a
+                  href={`/studio/articles/${a.id}`}
+                  class="truncate font-medium text-ink-900 transition hover:text-ink-600"
+                >
+                  {a.title}
+                </a>
+                <p class="text-xs text-ink-400">
+                  {a.author?.display_name ?? '—'} · updated {fmtDate(a.updated_at)}
+                </p>
+              </div>
+              <span class={badge(a.status)}>{a.status.replace(/_/g, ' ')}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+
+    <!-- ── Recently updated ──────────────────────────────────────────── -->
+    <section class="rounded-card border border-ink-200 bg-white p-6">
+      <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="font-display text-lg font-bold text-ink-950">Recently updated</h2>
+        <a
+          href="/studio/articles"
+          class="text-xs font-semibold text-ink-500 transition hover:text-ink-900"
+        >
+          All articles →
+        </a>
+      </div>
+      {recentArticles.length === 0 ? (
+        <p class="text-sm text-ink-400">No articles yet — start your first story above.</p>
+      ) : (
+        <ul class="divide-y divide-ink-100">
+          {recentArticles.map((a) => (
+            <li class="flex items-center justify-between gap-3 py-3">
+              <div class="min-w-0">
+                <a
+                  href={`/studio/articles/${a.id}`}
+                  class="truncate font-medium text-ink-900 transition hover:text-ink-600"
+                >
+                  {a.title}
+                </a>
+                <p class="text-xs text-ink-400">
+                  {a.category?.name ?? 'Uncategorised'} · {fmtDate(a.updated_at)}
+                </p>
+              </div>
+              <span class={badge(a.status)}>{a.status.replace(/_/g, ' ')}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+
+    <!-- ── Recent studio activity (owner only) ────────────────────────── -->
     {
-      isEditorOrAbove ? (
-        <div class="rounded-card border border-ink-200 bg-white p-8">
+      profile.role === 'owner' && (
+        <section class="rounded-card border border-ink-200 bg-white p-6">
+          <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 class="font-display text-lg font-bold text-ink-950">Recent activity</h2>
+            <a
+              href="/studio/audit"
+              class="text-xs font-semibold text-ink-500 transition hover:text-ink-900"
+            >
+              Full audit log →
+            </a>
+          </div>
+          {activity.length === 0 ? (
+            <p class="text-sm text-ink-400">No recorded actions yet.</p>
+          ) : (
+            <ul class="divide-y divide-ink-100">
+              {activity.map((e) => (
+                <li class="flex items-center justify-between gap-3 py-3 text-sm">
+                  <p class="min-w-0 truncate text-ink-700">
+                    <span class="font-medium text-ink-950">{e.actor}</span>
+                    <span class="text-ink-400"> — </span>
+                    <span class="font-medium">{e.action.replace(/_/g, ' ')}</span>
+                    <span class="text-ink-400"> · {e.entity_type}</span>
+                  </p>
+                  <p class="shrink-0 text-xs text-ink-400">{fmtTime(e.created_at)}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )
+    }
+
+    <!-- ── Team invitations ───────────────────────────────────────────── -->
+    {
+      isEditorOrAbove && (
+        <section class="rounded-card border border-ink-200 bg-white p-6">
           <h2 class="font-display text-lg font-bold text-ink-950">Team invitations</h2>
           <p class="mt-1 mb-6 text-sm text-ink-500">
             Invite-only membership: create an invitation, copy the one-time link, and send
             it to the person yourself. Links expire after 7 days.
           </p>
           <InvitationManager client:load canInviteEditors={profile.role === 'owner'} />
-        </div>
-      ) : null
+        </section>
+      )
     }
-
-    <div class="rounded-card border border-ink-200 bg-white p-8">
-      <h2 class="font-display text-lg font-bold text-ink-950">Start writing</h2>
-      <p class="mt-2 max-w-xl text-sm text-ink-600">
-        The article editor is live: structured blocks, drafts, submission, and the full
-        editorial review workflow.
-      </p>
-      <a
-        href="/studio/articles"
-        class="mt-4 inline-block rounded-card bg-ink-950 px-4 py-2 text-sm font-semibold text-paper transition hover:bg-ink-800"
-      >
-        Open the article list →
-      </a>
-    </div>
   </div>
 </DashboardLayout>
