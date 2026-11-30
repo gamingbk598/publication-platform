@@ -49,18 +49,27 @@ const roleBadge =
           <a href="/studio/articles" class={navCls('/studio/articles', true)}>
             Articles
           </a>
-          <span class="block cursor-default px-3 py-2 text-ink-300" title="Coming in Phase 8 (R2 media)">
-            Media
-          </span>
+          <a href="/studio/media" class={navCls('/studio/media')}>Media</a>
           {profile?.role !== 'author' && (
-            <span class="block cursor-default px-3 py-2 text-ink-300" title="Team lives on the dashboard">
-              Team
-            </span>
+            <a href="/studio/categories" class={navCls('/studio/categories')}>
+              Categories
+            </a>
+          )}
+          {profile?.role !== 'author' && (
+            <a href="/studio/tags" class={navCls('/studio/tags')}>Tags</a>
+          )}
+          <span class="block cursor-default px-3 py-2 text-ink-300" title="Team lives on the dashboard">
+            Team
+          </span>
+          {profile?.role === 'owner' && (
+            <a href="/studio/audit" class={navCls('/studio/audit')}>
+              Audit log
+            </a>
           )}
           {profile?.role === 'owner' && (
-            <span class="block cursor-default px-3 py-2 text-ink-300" title="Coming in Phase 4">
+            <a href="/studio/settings" class={navCls('/studio/settings')}>
               Settings
-            </span>
+            </a>
           )}
           <a
             href="/"

@@ -1,4 +1,9 @@
 ---
+interface Props {
+  /** Publication name from /studio/settings; falls back to the default. */
+  siteName?: string;
+}
+const { siteName = 'Did You Hear?' } = Astro.props;
 const navItems = [
   { href: '/news', label: 'News' },
   { href: '/articles', label: 'Articles' },
@@ -16,9 +21,9 @@ const navItems = [
       <a
         href="/"
         class="font-display text-xl font-bold tracking-tight text-ink-950 md:text-2xl"
-        aria-label="Did You Hear? — home"
+        aria-label={`${siteName} — home`}
       >
-        Did You Hear?
+        {siteName}
       </a>
 
       <div class="flex items-center gap-3">

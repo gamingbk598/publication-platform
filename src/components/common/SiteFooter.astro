@@ -1,4 +1,13 @@
 ---
+interface Props {
+  /** Publication name from /studio/settings; falls back to the default. */
+  siteName?: string;
+  /** One-line description shown in the footer. */
+  tagline?: string;
+  /** Social links (label + https URL) set from /studio/settings. */
+  socials?: { label: string; url: string }[];
+}
+const { siteName = 'Did You Hear?', tagline, socials = [] } = Astro.props;
 const year = new Date().getFullYear();
 const sections = [
   { heading: 'Sections', links: [
@@ -19,11 +28,26 @@ const sections = [
 <footer class="border-t border-ink-200 bg-paper">
   <div class="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:grid-cols-2 md:grid-cols-4">
     <div class="md:col-span-2">
-      <p class="font-display text-xl font-bold text-ink-950">Did You Hear?</p>
+      <p class="font-display text-xl font-bold text-ink-950">{siteName}</p>
       <p class="mt-3 max-w-sm text-sm leading-relaxed text-ink-500">
-        A blogging and news channel: multi-author reporting, explainers, and takes
-        worth sharing. Editorial and corrections policies will be published here.
+        {tagline ?? 'A blogging and news channel: multi-author reporting, explainers, and takes worth sharing.'}
       </p>
+      {socials.length > 0 && (
+        <ul class="mt-4 flex flex-wrap gap-2">
+          {socials.map((s) => (
+            <li>
+              <a
+                href={s.url}
+                target="_blank"
+                rel="noreferrer noopener"
+                class="rounded-full border border-ink-200 px-3 py-1 text-xs font-medium text-ink-600 transition hover:border-ink-400 hover:text-ink-950"
+              >
+                {s.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
     {sections.map((section) => (
       <div>
@@ -38,7 +62,7 @@ const sections = [
   </div>
   <div class="border-t border-ink-200">
     <div class="mx-auto flex max-w-6xl flex-col justify-between gap-2 px-4 py-5 text-xs text-ink-400 sm:flex-row">
-      <span>&copy; {year} Did You Hear?. All rights reserved.</span>
+      <span>&copy; {year} {siteName}. All rights reserved.</span>
       <span>Powered by Astro on Cloudflare Workers.</span>
     </div>
   </div>
