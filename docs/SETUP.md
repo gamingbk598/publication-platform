@@ -24,8 +24,9 @@ completeness and for the day you want a local copy.
    npm install
    ```
 
-3. Copy `.env.example` to `.env` and fill in values (see ENVIRONMENT.md). For
-   Phase 1–2 no values are required; the defaults work.
+3. Copy `.env.example` to `.env` and fill in values (see ENVIRONMENT.md). The
+   site runs without any values — it then falls back to built-in sample data.
+   Fill in the Supabase variables to see your live content.
 
 4. Start the development server:
 

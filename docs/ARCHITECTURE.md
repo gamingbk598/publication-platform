@@ -26,18 +26,17 @@ One repository, two logically separated applications.
               └───────┬──────────────┬────────────┘
                       │              │
                       ▼              ▼
-        ┌──────────────────┐   ┌──────────────────┐
-        │   SUPABASE       │   │  CLOUDFLARE R2   │
-        │   • PostgreSQL   │   │  • image files   │
-        │   • Auth         │   │                  │
-        │   • Row Level    │   │                  │
-        │     Security     │   │                  │
-        └──────────────────┘   └──────────────────┘
+        ┌──────────────────┐   ┌──────────────────────┐
+        │   SUPABASE       │   │  SUPABASE STORAGE    │
+        │   • PostgreSQL   │   │  • image files       │
+        │   • Auth         │   │   (public `media`    │
+        │   • Row Level    │   │    bucket)           │
+        │     Security     │   │                      │
+        └──────────────────┘   └──────────────────────┘
                       ▲
         ┌─────────────┴─────────────┐
         │  GITHUB  (source code)    │
-        │  push → auto-deploy to    │
-        │  Cloudflare Workers       │
+        │  (version control)       │
         └───────────────────────────┘
 ```
 
@@ -47,12 +46,11 @@ One repository, two logically separated applications.
 | --- | --- | --- |
 | Public website | `src/pages/` (except `studio/`), `src/layouts/public/` | Reader-facing pages, SEO metadata |
 | Editorial CMS | `src/pages/studio/`, `src/layouts/dashboard/` | Protected management interface |
-| Interactive islands | React components inside `src/features/` | Editor, uploads, dashboards |
+| Interactive islands | React components inside `src/components/` (`studio/`, `articles/`, `cards/`, `common/`, `navigation/`) | Editor, uploads, management screens |
 | Server API | `src/pages/api/` | Validation, authorization, upload signing |
 | Shared logic | `src/lib/` | Supabase clients, permissions, validation, SEO helpers |
 | Design system | `src/styles/tokens.css` | All colors, fonts, spacing — single source of truth |
 | Database | `supabase/migrations/` | Version-controlled SQL schema and RLS policies |
-| Tests | `tests/` | Unit, integration, end-to-end |
 
 ## Key design decisions
 

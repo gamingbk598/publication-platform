@@ -21,7 +21,9 @@ Layer 3  PostgreSQL RLS the final wall (supabase/migrations/0003_rls.sql)
 | `media` | read | insert own, edit own metadata | edit all, delete | — |
 | `categories` / `tags` | read | — | manage | — |
 | `site_settings` / `ad_slots` | read | — | — | manage |
-| `audit_logs` | — | — | — | read (written via definer function) |
+| `audit_logs` | — | — | — | — | read (written via definer function) |
+| `polls` / `poll_options` | read once the article is published | manage own articles' polls | manage any | manage any |
+| `poll_votes` | — | — | — | — | no policies at all: written only by the service-role vote endpoint, read only via the `poll_state()` aggregate |
 
 ## Enforced invariants
 
@@ -38,13 +40,17 @@ Layer 3  PostgreSQL RLS the final wall (supabase/migrations/0003_rls.sql)
    `protect_role_change()` trigger.
 6. **Emails are never in `profiles`** — they stay in `auth.users`, which the
    client API cannot read for other users.
+7. **One anonymous vote per reader per poll** (migration 0007): the unique
+   `(poll_id, voter_token)` constraint plus a salted IP hash make a second
+   vote impossible — refresh, cookie clearing, or scripted replay all fail
+   silently; the API just returns the recorded state.
 
 ## Secrets
 
 See ENVIRONMENT.md. Summary of the standing rules:
 
-- `SUPABASE_SERVICE_ROLE_KEY` and R2 keys: Cloudflare encrypted secrets only,
-  used exclusively inside server endpoints, never committed, never sent to
+- `SUPABASE_SERVICE_ROLE_KEY`: Cloudflare encrypted secret only, used
+  exclusively inside server endpoints, never committed, never sent to
   the browser.
 - `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_ANON_KEY` are safe for the browser
   **only because** every table has RLS enabled.
