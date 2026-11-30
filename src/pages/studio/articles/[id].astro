@@ -23,7 +23,8 @@ const { data: article } = await sb
     `id, slug, title, subtitle, excerpt, content_type, category_id, status, body,
      featured, editors_pick, breaking, event_date, location, scheduled_at, image_caption,
      featured_image:media!articles_featured_image_id_fkey(id, url, alt_text),
-     article_tags(tags(name))`,
+     article_tags(tags(name)),
+     poll:polls(id, question, poll_options(id, label, position))`,
   )
   .eq('id', id)
   .maybeSingle();
@@ -58,6 +59,15 @@ const editorArticle: EditorArticle = {
   editorsPick: article.editors_pick,
   breaking: article.breaking,
   scheduledAt: article.scheduled_at,
+  poll: article.poll
+    ? {
+        id: article.poll.id,
+        question: article.poll.question,
+        options: [...(article.poll.poll_options ?? [])]
+          .sort((a, b) => a.position - b.position)
+          .map((o) => ({ id: o.id, label: o.label })),
+      }
+    : null,
   featuredImage: article.featured_image
     ? {
         id: article.featured_image.id,

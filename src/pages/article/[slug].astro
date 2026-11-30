@@ -1,6 +1,7 @@
 ---
 import PublicLayout from '../../layouts/public/PublicLayout.astro';
 import ArticleBody from '../../components/articles/ArticleBody.astro';
+import ArticlePoll from '../../components/articles/ArticlePoll';
 import ArticleCard from '../../components/cards/ArticleCard.astro';
 import ImagePlaceholder from '../../components/common/ImagePlaceholder.astro';
 import {
@@ -116,6 +117,15 @@ const breadcrumbItems = [
     <div class="mt-10">
       <ArticleBody blocks={article.body} />
     </div>
+
+    {article.poll && (
+      <ArticlePoll
+        client:visible
+        pollId={article.poll.id}
+        question={article.poll.question}
+        options={article.poll.options}
+      />
+    )}
   </div>
 
   {related.length > 0 && (
