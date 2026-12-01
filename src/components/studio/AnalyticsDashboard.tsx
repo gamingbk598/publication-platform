@@ -461,7 +461,7 @@ export default function AnalyticsDashboard() {
                     <td className={`${td} text-right`}>{a.readers.toLocaleString()}</td>
                     <td className={`${td} text-right`}>{fmtSecs(a.avg_seconds)}</td>
                     <td className={`${td} text-right`}>{a.avg_scroll}%</td>
-                    <td className={`${td} text-right text-ink-400"}>
+                    <td className={`${td} text-right text-ink-400`}>
                       {fmtPct((o?.pageviews ?? 0) > 0 ? a.views / (o?.pageviews ?? 1) : 0)}
                     </td>
                   </tr>
