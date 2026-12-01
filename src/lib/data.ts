@@ -431,7 +431,7 @@ export async function getAuthorById(id: string): Promise<Author | undefined> {
   return data ? toAuthor(data as ProfileRow) ?? undefined : undefined;
 }
 
-// ── Pure helpers (shared by both backends) ─────────────────────────────
+// ── Pure helpers (shared by both backends) ─────────────────────
 
 export const formatDate = sample.formatDate;
 export type { ArticleWithRelations };
