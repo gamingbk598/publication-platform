@@ -103,18 +103,20 @@ begin
     raise exception 'p_bucket must be day, week or month';
   end if;
 
+  -- NOTE: aggregates cannot be nested (count(*) inside jsonb_agg() throws
+  -- "aggregate function calls cannot be nested"), so we aggregate per
+  -- bucket in a subquery first, then jsonb_agg the grouped rows.
   return coalesce((
-    select jsonb_agg(
-      jsonb_build_object(
-        'bucket', to_char(date_trunc(p_bucket, ts), 'YYYY-MM-DD'),
-        'views', count(*),
-        'visitors', count(distinct visitor_id),
-        'sessions', count(distinct session_id)
-      ) order by date_trunc(p_bucket, ts)
-    )
-    from public.analytics_events
-    where day between p_from and p_to and event = 'view'
-    group by date_trunc(p_bucket, ts)
+    select jsonb_agg(row_to_json(s)::jsonb order by s.bucket)
+    from (
+      select to_char(date_trunc(p_bucket, ts), 'YYYY-MM-DD') as bucket,
+             count(*) as views,
+             count(distinct visitor_id) as visitors,
+             count(distinct session_id) as sessions
+      from public.analytics_events
+      where day between p_from and p_to and event = 'view'
+      group by date_trunc(p_bucket, ts)
+    ) s
   ), '[]'::jsonb);
 end;
 $$;
