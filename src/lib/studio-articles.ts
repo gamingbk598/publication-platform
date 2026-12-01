@@ -155,3 +155,145 @@ export const json = (body: unknown, status = 200) =>
     status,
     headers: { 'content-type': 'application/json' },
   });
+
+// ── Reader polls (migration 0007) ─────────────────────────────────────────
+
+/** What the editor sends for an article's poll (null = no poll / remove it). */
+export interface PollPayload {
+  question: string;
+  options: { id?: string; label: string }[];
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Validates and normalizes the poll part of an article save payload.
+ * Returns { ok: true, value } where value is null (no poll / remove it) or
+ * the normalized payload, or { ok: false, error } with a readable message.
+ */
+export function parsePoll(
+  input: unknown,
+): { ok: true; value: PollPayload | null } | { ok: false; error: string } {
+  if (input === undefined || input === null) return { ok: true, value: null };
+
+  if (typeof input !== 'object' || Array.isArray(input)) {
+    return { ok: false, error: 'Poll must be an object with a question and options.' };
+  }
+  const raw = input as Record<string, unknown>;
+  const question = typeof raw.question === 'string' ? raw.question.trim() : '';
+  if (question.length < 3 || question.length > 200) {
+    return { ok: false, error: 'Poll question must be between 3 and 200 characters.' };
+  }
+  if (!Array.isArray(raw.options)) {
+    return { ok: false, error: 'Poll must have an options list.' };
+  }
+
+  const options: { id?: string; label: string }[] = [];
+  const seen = new Set<string>();
+  for (const entry of raw.options) {
+    if (typeof entry !== 'object' || entry === null) {
+      return { ok: false, error: 'Every poll option must be an object.' };
+    }
+    const opt = entry as Record<string, unknown>;
+    const label = typeof opt.label === 'string' ? opt.label.trim() : '';
+    if (label.length < 1 || label.length > 100) {
+      return { ok: false, error: 'Poll options must be between 1 and 100 characters.' };
+    }
+    const key = label.toLowerCase();
+    if (seen.has(key)) return { ok: false, error: `Duplicate poll option: "${label}".` };
+    seen.add(key);
+    options.push({
+      ...(typeof opt.id === 'string' && UUID_RE.test(opt.id) ? { id: opt.id } : {}),
+      label,
+    });
+  }
+  if (options.length < 2 || options.length > 6) {
+    return { ok: false, error: 'A poll needs between 2 and 6 options.' };
+  }
+  return { ok: true, value: { question, options } };
+}
+
+/**
+ * Applies a poll to an article (create, update, or remove).
+ *
+ * Vote-preserving sync: existing options matched by id are renamed in place
+ * (their votes stay counted); new options are appended; options no longer in
+ * the payload are deleted (their votes go with them). Positions are assigned
+ * once at creation and never reshuffled, so the unique (poll_id, position)
+ * constraint can never be violated by an update.
+ *
+ * Runs under the caller's session — RLS decides whether they may manage
+ * this article's poll. Returns an error message or null on success.
+ */
+export async function applyPoll(
+  sb: SupabaseClient,
+  articleId: string,
+  poll: PollPayload | null,
+  profileId: string,
+): Promise<string | null> {
+  const { data: existing } = await sb
+    .from('polls')
+    .select('id, question, poll_options(id, label, position)')
+    .eq('article_id', articleId)
+    .maybeSingle();
+
+  // Removal.
+  if (!poll) {
+    if (existing) await sb.from('polls').delete().eq('id', existing.id);
+    return null;
+  }
+
+  let pollId: string;
+
+  if (existing) {
+    // Update the question only when it actually changed.
+    if (existing.question !== poll.question) {
+      const { error } = await sb
+        .from('polls')
+        .update({ question: poll.question, updated_at: new Date().toISOString() })
+        .eq('id', existing.id);
+      if (error) return 'Could not save the poll: ' + error.message;
+    }
+    pollId = existing.id;
+  } else {
+    const { data: created, error } = await sb
+      .from('polls')
+      .insert({ article_id: articleId, question: poll.question, created_by: profileId })
+      .select('id')
+      .single();
+    if (error || !created) return 'Could not save the poll: ' + (error?.message ?? 'unknown');
+    pollId = created.id;
+  }
+
+  const existingOptions = existing?.poll_options ?? [];
+  const incomingIds = new Set(poll.options.map((o) => o.id).filter(Boolean) as string[]);
+
+  // Delete options that are no longer in the payload.
+  const toDelete = existingOptions.filter((o) => !incomingIds.has(o.id));
+  if (toDelete.length) {
+    await sb.from('poll_options').delete().in('id', toDelete.map((o) => o.id));
+  }
+
+  // Rename existing options in place (votes are never touched).
+  let nextPosition =
+    existingOptions.length > 0
+      ? Math.max(...existingOptions.map((o) => o.position)) + 1
+      : 0;
+  for (const opt of poll.options) {
+    if (opt.id) {
+      const current = existingOptions.find((o) => o.id === opt.id);
+      if (!current) continue; // forged id: RLS blocks it anyway
+      if (current.label !== opt.label) {
+        const { error } = await sb.from('poll_options').update({ label: opt.label }).eq('id', opt.id);
+        if (error) return 'Could not save a poll option: ' + error.message;
+      }
+    } else {
+      const { error } = await sb
+        .from('poll_options')
+        .insert({ poll_id: pollId, position: nextPosition++, label: opt.label });
+      if (error) return 'Could not save a poll option: ' + error.message;
+    }
+  }
+
+  return null;
+}

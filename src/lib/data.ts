@@ -71,6 +71,11 @@ interface ArticleRow {
   featured_image: MediaRow | null;
   article_tags: { tags: { slug: string; name: string } | null }[];
   article_sources: { name: string; url: string | null }[];
+  poll: {
+    id: string;
+    question: string;
+    poll_options: { id: string; label: string; position: number }[];
+  } | null;
 }
 
 interface MediaRow {
@@ -87,7 +92,8 @@ const ARTICLE_SELECT = `
   author:profiles!author_id(id, username, display_name, title, bio, expertise, socials, role, created_at),
   featured_image:media!articles_featured_image_id_fkey(id, url, alt_text),
   article_tags(tags(slug, name)),
-  article_sources(name, url)
+  article_sources(name, url),
+  poll:polls(id, question, poll_options(id, label, position))
 `;
 
 const PROFILE_SELECT =
@@ -171,6 +177,15 @@ function toArticle(row: ArticleRow): ArticleWithRelations {
       eventDate: row.event_date ?? undefined,
       location: row.location ?? undefined,
       sources: (row.article_sources ?? []).map((s) => ({ name: s.name, url: s.url ?? undefined })),
+    };
+  }
+  if (row.poll) {
+    article.poll = {
+      id: row.poll.id,
+      question: row.poll.question,
+      options: [...(row.poll.poll_options ?? [])]
+        .sort((a, b) => a.position - b.position)
+        .map((o) => ({ id: o.id, label: o.label })),
     };
   }
   return article;
@@ -416,7 +431,7 @@ export async function getAuthorById(id: string): Promise<Author | undefined> {
   return data ? toAuthor(data as ProfileRow) ?? undefined : undefined;
 }
 
-// ── Pure helpers (shared by both backends) ─────────────────────
+// ── Pure helpers (shared by both backends) ─────────────────────────────
 
 export const formatDate = sample.formatDate;
 export type { ArticleWithRelations };
