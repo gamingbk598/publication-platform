@@ -1,0 +1,24 @@
+---
+import DashboardLayout from '../../layouts/dashboard/DashboardLayout.astro';
+import AnalyticsDashboard from '../../components/studio/AnalyticsDashboard';
+
+/**
+ * /studio/analytics — website analytics (editors and owner only).
+ *
+ * All data loads client-side through /api/studio/analytics, which enforces
+ * the role server-side; the island just renders it.
+ */
+
+const profile = Astro.locals.profile!;
+if (profile.role === 'author') return Astro.redirect('/studio');
+---
+
+<DashboardLayout title="Analytics — Did You Hear? Studio">
+  <div class="mb-6">
+    <h1 class="font-display text-2xl font-bold text-ink-950">Analytics</h1>
+    <p class="mt-1 text-xs text-ink-400">
+      Traffic, audience and article engagement for the public site.
+    </p>
+  </div>
+  <AnalyticsDashboard client:load />
+</DashboardLayout>

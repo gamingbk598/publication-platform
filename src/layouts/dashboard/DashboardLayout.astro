@@ -51,6 +51,11 @@ const roleBadge =
           </a>
           <a href="/studio/media" class={navCls('/studio/media')}>Media</a>
           {profile?.role !== 'author' && (
+            <a href="/studio/analytics" class={navCls('/studio/analytics')}>
+              Analytics
+            </a>
+          )}
+          {profile?.role !== 'author' && (
             <a href="/studio/categories" class={navCls('/studio/categories')}>
               Categories
             </a>
