@@ -147,15 +147,27 @@ export default function AnalyticsDashboard() {
     setError(null);
     try {
       const res = await fetch(`/api/studio/analytics?from=${from}&to=${to}&bucket=${bucket}`);
-      const body = await res.json();
-      if (!res.ok) {
-        setError(body.error ?? 'Could not load analytics.');
+      // Never trust the body to be our JSON: redirects / error pages return
+      // HTML, which must not be swallowed by a generic message.
+      const text = await res.text();
+      let body: Record<string, unknown> | null = null;
+      try {
+        body = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+      } catch {
+        body = null; // non-JSON response (e.g. an error page)
+      }
+      if (!res.ok || !body || !('overview' in body)) {
+        const detail =
+          (typeof body?.error === 'string' && body.error) ||
+          (res.redirected ? `Signed out while loading (HTTP ${res.status})` : `HTTP ${res.status}`);
+        const hint = typeof body?.hint === 'string' ? ` ${body.hint}` : '';
+        setError(`${detail}${hint}`);
         setData(null);
       } else {
-        setData(body as Report);
+        setData(body as unknown as Report);
       }
     } catch {
-      setError('Could not load analytics.');
+      setError('Could not load analytics — network error.');
     } finally {
       setLoading(false);
     }
