@@ -78,18 +78,33 @@ export const DELETE: APIRoute = async ({ locals, params }) => {
 
   // First fetch the row under the caller's own session — RLS hides what they
   // may not see, and the media delete policy allows editors+.
+  //
+  // articles → media has TWO foreign keys (featured_image_id and
+  // social_image_id), so a bare `articles(count)` embed is ambiguous and
+  // PostgREST rejects the whole query — which used to make every delete
+  // fail with a misleading "Image not found". Both embeds need the explicit
+  // FK constraint name.
   const { data: row } = await locals.supabase
     .from('media')
-    .select('id, object_key, file_name, articles(count)')
+    .select(
+      `id, object_key, file_name,
+       hero_articles:articles!articles_featured_image_id_fkey(count),
+       social_articles:articles!articles_social_image_id_fkey(count)`,
+    )
     .eq('id', id)
     .maybeSingle();
 
   if (!row) return json({ error: 'Image not found' }, 404);
 
-  const inUse = Array.isArray(row.articles) && (row.articles as { count: number }[])[0]?.count > 0;
+  const countOf = (v: unknown) =>
+    Array.isArray(v) ? ((v as { count: number }[])[0]?.count ?? 0) : 0;
+  const inUse = countOf(row.hero_articles) > 0 || countOf(row.social_articles) > 0;
   if (inUse) {
     return json(
-      { error: 'This image is set as the hero image of at least one article. Remove it there first.' },
+      {
+        error:
+          'This image is set as the hero or social-share image of at least one article. Remove it there first.',
+      },
       409,
     );
   }
