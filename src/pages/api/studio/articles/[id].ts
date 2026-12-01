@@ -1,6 +1,8 @@
 import type { APIRoute } from 'astro';
 import {
+  applyPoll,
   json,
+  parsePoll,
   readingMinutes,
   resolveTags,
   sanitizeBlocks,
@@ -59,6 +61,13 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
   } catch {
     return json({ error: 'Invalid JSON body' }, 400);
   }
+
+  // Validate the optional poll up front so a malformed poll cannot leave
+  // the article half-saved.
+  const pollParsed = parsePoll(body.poll);
+  if (!pollParsed.ok) return json({ error: pollParsed.error }, 400);
+  const poll = pollParsed.value;
+  const pollTouched = body.poll !== undefined;
 
   const patch: Record<string, unknown> = { last_edited_by: profile.id };
 
@@ -146,11 +155,21 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
     }
   }
 
+  // Apply the optional reader poll (create / update / remove). Runs under the
+  // caller's session — RLS decides who may manage this article's poll.
+  if (pollTouched) {
+    const pollError = await applyPoll(sb, params.id!, poll, profile.id);
+    if (pollError) return json({ error: pollError }, 500);
+  }
+
   await sb.rpc('write_audit_log', {
     p_action: 'article.updated',
     p_entity_type: 'article',
     p_entity_id: params.id,
-    p_details: { fields: Object.keys(patch).filter((k) => k !== 'last_edited_by') },
+    p_details: {
+      fields: Object.keys(patch).filter((k) => k !== 'last_edited_by'),
+      ...(pollTouched ? { poll: poll ? 'saved' : 'removed' } : {}),
+    },
   });
 
   return json({ article });

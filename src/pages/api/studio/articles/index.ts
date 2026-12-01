@@ -1,6 +1,8 @@
 import type { APIRoute } from 'astro';
 import {
+  applyPoll,
   json,
+  parsePoll,
   readingMinutes,
   resolveTags,
   sanitizeBlocks,
@@ -54,6 +56,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const blocks = sanitizeBlocks(body.body);
   const slug = await uniqueSlug(sb, slugify(String(body.slug ?? '').trim() || title));
+
+  // Validate the optional poll before creating anything (fail fast, no
+  // half-created articles when the poll payload is malformed).
+  const pollParsed = parsePoll(body.poll);
+  if (!pollParsed.ok) return json({ error: pollParsed.error }, 400);
+  const poll = pollParsed.value;
 
   // Editors may create on behalf of an author; authors always create for
   // themselves (RLS rejects anything else anyway).
@@ -109,11 +117,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
   }
 
+  // Optional reader poll (same payload as PATCH: question + 2–6 options).
+  if (poll) {
+    const pollError = await applyPoll(sb, article.id, poll, profile.id);
+    if (pollError) return json({ error: pollError }, 500);
+  }
+
   await sb.rpc('write_audit_log', {
     p_action: 'article.created',
     p_entity_type: 'article',
     p_entity_id: article.id,
-    p_details: { title: article.title, slug: article.slug },
+    p_details: { title: article.title, slug: article.slug, ...(poll ? { poll: true } : {}) },
   });
 
   return json({ article }, 201);

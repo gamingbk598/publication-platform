@@ -30,6 +30,8 @@ export interface EditorArticle {
   /** Hero image from the media library, if one was set. */
   featuredImage: { id: string; url: string; altText: string } | null;
   imageCaption: string;
+  /** Optional reader poll, if one was attached (migration 0007). */
+  poll?: { id: string; question: string; options: { id: string; label: string }[] } | null;
 }
 
 export interface ReviewEntry {
@@ -118,6 +120,14 @@ export default function ArticleEditor({
   const [imageCaption, setImageCaption] = useState(article?.imageCaption ?? '');
   const [uploading, setUploading] = useState<string | null>(null);
 
+  // ── Reader poll (migration 0007) ─────────────────────────────────────
+  const [hasPoll, setHasPoll] = useState(Boolean(article?.poll));
+  const [pollQuestion, setPollQuestion] = useState(article?.poll?.question ?? '');
+  // Options keep their id when renamed, so existing votes stay counted.
+  const [pollOptions, setPollOptions] = useState<{ id?: string; label: string }[]>(
+    article?.poll?.options ?? [],
+  );
+
   /** Shrinks large photos in the browser before upload: keeps the longest
    *  edge at 1920 px and re-encodes as JPEG q85. Keeps the free-tier storage
    *  bucket small and uploads fast. GIFs (animation) are passed through. */
@@ -200,6 +210,18 @@ export default function ArticleEditor({
   async function save(): Promise<string | null> {
     setError(null);
     setNotice(null);
+    if (hasPoll) {
+      const q = pollQuestion.trim();
+      const filled = pollOptions.map((o) => o.label.trim()).filter(Boolean);
+      if (q.length < 3) {
+        setError('The poll question needs at least 3 characters.');
+        return null;
+      }
+      if (filled.length < 2) {
+        setError('The poll needs at least 2 non-empty options.');
+        return null;
+      }
+    }
     const payload = {
       title: title.trim(),
       subtitle,
@@ -212,6 +234,15 @@ export default function ArticleEditor({
       body,
       imageCaption,
       featuredImageId: featuredImage?.id ?? null,
+      poll: hasPoll
+        ? {
+            question: pollQuestion,
+            options: pollOptions.map((o) => ({
+              ...(o.id ? { id: o.id } : {}),
+              label: o.label,
+            })),
+          }
+        : null,
       ...(isEditor ? { featured, editorsPick, breaking } : {}),
     };
     if (!payload.title) {
@@ -752,6 +783,91 @@ export default function ArticleEditor({
               </div>
             ))}
           </div>
+        </div>
+
+        {/* Reader poll (migration 0007) */}
+        <div className="space-y-4 rounded-card border border-ink-200 bg-white p-6">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 className="font-display text-lg font-bold text-ink-950">Reader poll</h2>
+              <p className="mt-1 text-xs text-ink-400">
+                Optional — shown below the article body. Anonymous, one vote per
+                reader (enforced server-side, no account needed).
+              </p>
+            </div>
+            <label className="flex shrink-0 items-center gap-2 text-sm font-medium text-ink-700">
+              <input
+                type="checkbox"
+                checked={hasPoll}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  setHasPoll(on);
+                  if (on && pollOptions.length === 0) {
+                    setPollOptions([{ label: '' }, { label: '' }]);
+                  }
+                }}
+              />
+              Attach poll
+            </label>
+          </div>
+
+          {hasPoll && (
+            <div className="space-y-3">
+              <div>
+                <label className={labelCls}>Question</label>
+                <input
+                  value={pollQuestion}
+                  onChange={(e) => setPollQuestion(e.target.value)}
+                  placeholder="What do you think about this?"
+                  maxLength={200}
+                  className={`${inputCls} mt-1`}
+                />
+              </div>
+
+              <div>
+                <label className={labelCls}>Options (2–6)</label>
+                <div className="mt-1 space-y-2">
+                  {pollOptions.map((opt, i) => (
+                    <div key={opt.id ?? `new-${i}`} className="flex items-center gap-2">
+                      <input
+                        value={opt.label}
+                        onChange={(e) =>
+                          setPollOptions((opts) =>
+                            opts.map((o, j) => (j === i ? { ...o, label: e.target.value } : o)),
+                          )
+                        }
+                        placeholder={`Option ${i + 1}`}
+                        maxLength={100}
+                        className={inputCls}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setPollOptions((opts) => opts.filter((_, j) => j !== i))}
+                        disabled={pollOptions.length <= 2}
+                        title="Remove option"
+                        className="shrink-0 rounded-card border border-ink-200 px-3 py-2 text-xs font-semibold text-ink-500 transition hover:bg-ink-100 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPollOptions((opts) => [...opts, { label: '' }])}
+                  disabled={pollOptions.length >= 6}
+                  className="mt-2 text-xs font-semibold text-ink-600 underline transition hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  + Add option
+                </button>
+                <p className="mt-2 text-xs text-ink-400">
+                  Renaming an option keeps its votes. Removing an option deletes
+                  its votes. Save with “Save draft” (or any workflow action) to
+                  apply changes.
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       </form>
 
