@@ -8,6 +8,9 @@ import { json } from '../../../lib/studio-articles';
  * signed-in session (each one re-checks the role server-side too) and returns
  * every dashboard section in one payload. Also triggers the 120-day retention
  * prune in the background — the dashboard doubles as the housekeeper.
+ *
+ * Failures report the REAL database error (message + code) instead of a
+ * guess, so a broken setup is diagnosable in one dashboard load.
  */
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -30,36 +33,50 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const bucketParam = url.searchParams.get('bucket');
   const bucket = bucketParam === 'week' || bucketParam === 'month' ? bucketParam : 'day';
 
-  const [overview, series, sources, audience, articles] = await Promise.all([
-    sb.rpc('analytics_overview', { p_from: from, p_to: to }),
-    sb.rpc('analytics_series', { p_from: from, p_to: to, p_bucket: bucket }),
-    sb.rpc('analytics_sources', { p_from: from, p_to: to }),
-    sb.rpc('analytics_audience', { p_from: from, p_to: to }),
-    sb.rpc('analytics_articles', { p_from: from, p_to: to }),
-  ]);
+  try {
+    const [overview, series, sources, audience, articles] = await Promise.all([
+      sb.rpc('analytics_overview', { p_from: from, p_to: to }),
+      sb.rpc('analytics_series', { p_from: from, p_to: to, p_bucket: bucket }),
+      sb.rpc('analytics_sources', { p_from: from, p_to: to }),
+      sb.rpc('analytics_audience', { p_from: from, p_to: to }),
+      sb.rpc('analytics_articles', { p_from: from, p_to: to }),
+    ]);
 
-  // Most likely cause: migration 0008 not applied yet. Say so, clearly.
-  if (overview.error) {
-    return json(
-      {
-        error:
-          'Analytics is not set up in the database yet — run supabase/migrations/0008_analytics.sql in the Supabase SQL Editor.',
-      },
-      503,
-    );
+    // Surface the REAL database error instead of guessing the cause. The
+    // most common case is migration 0008 not being applied (or not fully
+    // applied) in Supabase, so add that hint when the functions are missing.
+    const failed = [overview, series, sources, audience, articles].find((r) => r.error);
+    if (failed?.error) {
+      const msg = failed.error.message || 'unknown database error';
+      const missing = /does not exist|could not find the function|schema cache|PGRST202/i.test(msg);
+      return json(
+        {
+          error: `Analytics query failed: ${msg}`,
+          ...(missing
+            ? {
+                hint: 'The analytics_* functions were not found — run supabase/migrations/0008_analytics.sql in the Supabase SQL Editor.',
+              }
+            : {}),
+        },
+        500,
+      );
+    }
+
+    // Background housekeeping: drop raw events older than 120 days.
+    void sb.rpc('analytics_prune', { p_days: 120 }).catch(() => {});
+
+    return json({
+      from,
+      to,
+      bucket,
+      overview: overview.data ?? {},
+      series: series.data ?? [],
+      sources: sources.data ?? [],
+      audience: audience.data ?? { countries: [], devices: [], browsers: [], os: [] },
+      articles: articles.data ?? [],
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return json({ error: `Analytics request failed: ${message}` }, 500);
   }
-
-  // Background housekeeping: drop raw events older than 120 days.
-  void sb.rpc('analytics_prune', { p_days: 120 }).catch(() => {});
-
-  return json({
-    from,
-    to,
-    bucket,
-    overview: overview.data ?? {},
-    series: series.data ?? [],
-    sources: sources.data ?? [],
-    audience: audience.data ?? { countries: [], devices: [], browsers: [], os: [] },
-    articles: articles.data ?? [],
-  });
 };
