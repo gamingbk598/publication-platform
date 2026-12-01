@@ -49,7 +49,7 @@ const socialImageUrl = imageUrl ?? absoluteUrl('/og-default.png');
     <meta name="description" content={pageDescription} />
     <meta name="generator" content={Astro.generator} />
     <link rel="canonical" href={canonicalUrl} />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href="//favicon.svg" />
     <link rel="alternate" type="application/rss+xml" title={site.name} href={absoluteUrl('/rss.xml')} />
     <title>{title}</title>
 
@@ -80,5 +80,109 @@ const socialImageUrl = imageUrl ?? absoluteUrl('/og-default.png');
       <slot />
     </main>
     <SiteFooter siteName={site.name} tagline={site.tagline || site.description} socials={site.socials} />
+    <script>
+      // ── First-party analytics tracker (migration 0008) ────────────────────
+      // Anonymous: a random visitor id in localStorage, a session id in
+      // sessionStorage (new after 30 minutes of inactivity). The server
+      // salt-hashes both before storing, so nothing identifies a person.
+      // Sends one 'view' on load and one 'engagement' (dwell time + deepest
+      // scroll) when the page is left. Studio/API paths are never tracked.
+      (() => {
+        const path = location.pathname;
+        if (path.startsWith('/studio') || path.startsWith('/api')) return;
+
+        const rid = () =>
+          crypto.randomUUID
+            ? crypto.randomUUID()
+            : 'x-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+
+        let vid: string;
+        try {
+          vid = localStorage.getItem('dyy_vid') ?? '';
+        } catch {
+          vid = '';
+        }
+        if (!vid) {
+          vid = rid();
+          try {
+            localStorage.setItem('dyy_vid', vid);
+          } catch {
+            /* private mode: per-load identity is fine */
+          }
+        }
+
+        let sid: string | null = null;
+        try {
+          sid = sessionStorage.getItem('dyy_sid');
+          const last = Number(sessionStorage.getItem('dyy_last') ?? 0);
+          if (sid && Date.now() - last > 30 * 60 * 1000) sid = null;
+        } catch {
+          sid = null;
+        }
+        if (!sid) {
+          sid = rid();
+          try {
+            sessionStorage.setItem('dyy_sid', sid);
+          } catch {
+            /* ignore */
+          }
+        }
+        try {
+          sessionStorage.setItem('dyy_last', String(Date.now()));
+        } catch {
+          /* ignore */
+        }
+
+        const t0 = Date.now();
+        let maxScroll = 0;
+        let sent = false;
+
+        const onScroll = () => {
+          const h = document.documentElement;
+          const pct = Math.round(
+            (100 * (h.scrollTop + window.innerHeight)) / Math.max(1, h.scrollHeight),
+          );
+          if (pct > maxScroll) maxScroll = Math.min(100, pct);
+        };
+        window.addEventListener('scroll', onScroll, { passive: true });
+        onScroll();
+
+        const sendEngagement = () => {
+          if (sent) return;
+          sent = true;
+          try {
+            navigator.sendBeacon(
+              '/api/analytics/collect',
+              new Blob(
+                [
+                  JSON.stringify({
+                    t: 'eng',
+                    path,
+                    vid,
+                    sid,
+                    secs: Math.round((Date.now() - t0) / 1000),
+                    scroll: maxScroll,
+                  }),
+                ],
+                { type: 'text/plain' },
+              ),
+            );
+          } catch {
+            /* ignore */
+          }
+        };
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') sendEngagement();
+        });
+        window.addEventListener('pagehide', sendEngagement);
+
+        fetch('/api/analytics/collect', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ t: 'view', path, vid, sid, ref: document.referrer ?? '' }),
+          keepalive: true,
+        }).catch(() => {});
+      })();
+    </script>
   </body>
 </html>
