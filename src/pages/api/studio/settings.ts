@@ -1,6 +1,30 @@
 import type { APIRoute } from 'astro';
 import { json } from '../../../lib/studio-articles';
-import { DEFAULT_SITE_SETTINGS, type SiteSettings } from '../../../lib/site-settings';
+import {
+  DEFAULT_SITE_SETTINGS,
+  type SiteSettings,
+} from '../../../lib/site-settings';
+
+/** Shared AdSense validators (same rules as the public site-settings lib). */
+const ADSENSE_CLIENT_RE = /^ca-pub-\d{10,20}$/;
+const ADSENSE_SLOT_RE = /^\d{5,20}$/;
+
+function sanitizeAdsenseClient(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const id = value.trim();
+  const normalized = id.startsWith('ca-pub-')
+    ? id
+    : id.startsWith('pub-')
+      ? `ca-${id}`
+      : '';
+  return ADSENSE_CLIENT_RE.test(normalized) ? normalized : '';
+}
+
+function sanitizeAdsenseSlot(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const id = value.trim();
+  return ADSENSE_SLOT_RE.test(id) ? id : '';
+}
 
 /**
  * GET   /api/studio/settings — read the current site identity.
@@ -32,6 +56,8 @@ function sanitize(value: unknown): SiteSettings | null {
     description:
       typeof raw.description === 'string' ? raw.description.trim().slice(0, 300) : '',
     socials,
+    adsenseClient: sanitizeAdsenseClient(raw.adsenseClient),
+    adsenseArticleSlot: sanitizeAdsenseSlot(raw.adsenseArticleSlot),
   };
 }
 
