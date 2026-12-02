@@ -49,6 +49,9 @@ interface CachePolicy {
 
 function cachePolicyFor(pathname: string): CachePolicy {
   if (pathname === '/robots.txt') return { browserTtl: 86400, edgeTtl: 86400, swr: 0 };
+  // Generated from site settings — capped at 10 minutes at the edge so a
+  // newly-pasted AdSense publisher ID shows up here quickly.
+  if (pathname === '/ads.txt') return { browserTtl: 3600, edgeTtl: 600, swr: 0 };
   if (pathname === '/sitemap.xml') return { browserTtl: 3600, edgeTtl: 3600, swr: 0 };
   if (pathname === '/rss.xml') return { browserTtl: 300, edgeTtl: 600, swr: 0 };
   // Public HTML pages: browsers always revalidate, the edge absorbs the load.
