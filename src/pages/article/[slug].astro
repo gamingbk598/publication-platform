@@ -3,6 +3,7 @@ import PublicLayout from '../../layouts/public/PublicLayout.astro';
 import ArticleBody from '../../components/articles/ArticleBody.astro';
 import ArticlePoll from '../../components/articles/ArticlePoll';
 import ArticleCard from '../../components/cards/ArticleCard.astro';
+import AdSlot from '../../components/common/AdSlot.astro';
 import ImagePlaceholder from '../../components/common/ImagePlaceholder.astro';
 import {
   getArticleBySlug,
@@ -117,6 +118,10 @@ const breadcrumbItems = [
     <div class="mt-10">
       <ArticleBody blocks={article.body} />
     </div>
+
+    {/* AdSense after-body unit — renders nothing until configured in
+        /studio/settings (publisher ID + article ad-unit ID). */}
+    <AdSlot variant="article" />
 
     {article.poll && (
       <ArticlePoll
