@@ -5,6 +5,10 @@ import { useState, type FormEvent } from 'react';
  * name, tagline, description and social links — saved to site_settings
  * under the 'site' key. The public site reads these with fallbacks, so
  * the site can never render "blank" if something is missing.
+ *
+ * The Monetization card also manages the Google AdSense publisher ID and
+ * the article ad-unit ID: empty = ads completely off, and the site re-reads
+ * these on every request, so turning ads on/off needs no deploy.
  */
 
 export interface SocialLink {
@@ -17,6 +21,8 @@ interface SiteValue {
   tagline: string;
   description: string;
   socials: SocialLink[];
+  adsenseClient?: string;
+  adsenseArticleSlot?: string;
 }
 
 const inputCls =
@@ -34,6 +40,10 @@ export default function SettingsForm({ initialSite }: { initialSite: SiteValue }
     for (const s of initialSite.socials ?? []) map[s.label] = s.url;
     return map;
   });
+  const [adsenseClient, setAdsenseClient] = useState(initialSite.adsenseClient ?? '');
+  const [adsenseArticleSlot, setAdsenseArticleSlot] = useState(
+    initialSite.adsenseArticleSlot ?? '',
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -60,6 +70,21 @@ export default function SettingsForm({ initialSite }: { initialSite: SiteValue }
       return;
     }
 
+    // AdSense: normalized like the server does ("pub-…" → "ca-pub-…").
+    let adsClient = adsenseClient.trim();
+    if (adsClient.startsWith('pub-')) adsClient = `ca-${adsClient}`;
+    if (adsClient && !/^ca-pub-\d{10,20}$/.test(adsClient)) {
+      setError(
+        'The AdSense publisher ID must look like ca-pub-1234567890123456 (from AdSense → Account → Settings).',
+      );
+      return;
+    }
+    const adsSlot = adsenseArticleSlot.trim();
+    if (adsSlot && !/^\d{5,20}$/.test(adsSlot)) {
+      setError('The ad-unit ID is the number alone (e.g. 1234567890) — no letters.');
+      return;
+    }
+
     setBusy(true);
     const res = await fetch('/api/studio/settings', {
       method: 'PATCH',
@@ -70,6 +95,8 @@ export default function SettingsForm({ initialSite }: { initialSite: SiteValue }
           tagline: tagline.trim(),
           description: description.trim(),
           socials: socialList,
+          adsenseClient: adsClient,
+          adsenseArticleSlot: adsSlot,
         },
       }),
     });
@@ -165,6 +192,51 @@ export default function SettingsForm({ initialSite }: { initialSite: SiteValue }
             />
           </div>
         ))}
+      </div>
+
+      <div className="space-y-4 rounded-card border border-ink-200 bg-white p-6">
+        <h2 className="font-display text-lg font-bold text-ink-950">Monetization — Google AdSense</h2>
+        <p className="text-xs text-ink-400">
+          After AdSense approves your site, paste the IDs here — the ad code loads
+          automatically, /ads.txt is served for you, and clearing the fields turns
+          ads off again. No redeploy needed.
+        </p>
+
+        <div>
+          <label htmlFor="set-adsense-client" className={labelCls}>
+            AdSense publisher ID
+          </label>
+          <input
+            id="set-adsense-client"
+            value={adsenseClient}
+            onChange={(e) => setAdsenseClient(e.target.value)}
+            maxLength={30}
+            placeholder="ca-pub-1234567890123456"
+            className={`mt-1 ${inputCls} font-mono`}
+          />
+          <p className="mt-1 text-xs text-ink-400">
+            From AdSense → Account → Settings ("Publisher ID"). Leaving this empty keeps the site ad-free.
+          </p>
+        </div>
+
+        <div>
+          <label htmlFor="set-adsense-slot" className={labelCls}>
+            Article ad-unit ID <span className="font-normal text-ink-400">(optional)</span>
+          </label>
+          <input
+            id="set-adsense-slot"
+            value={adsenseArticleSlot}
+            onChange={(e) => setAdsenseArticleSlot(e.target.value)}
+            maxLength={20}
+            placeholder="1234567890"
+            className={`mt-1 ${inputCls} font-mono`}
+          />
+          <p className="mt-1 text-xs text-ink-400">
+            Create a Display ad unit in AdSense → Ads → By ad unit, then paste its
+            numeric ID here — it renders after each article's text. Empty = rely on
+            Auto ads only.
+          </p>
+        </div>
       </div>
 
       <button type="submit" disabled={busy} className={btnPrimary}>
