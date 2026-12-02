@@ -20,6 +20,28 @@ export interface SiteSettings {
   tagline: string;
   description: string;
   socials: SiteSocial[];
+  /** Google AdSense publisher ID ("ca-pub-…"). Empty = ads disabled. */
+  adsenseClient: string;
+  /** AdSense ad-unit ID for the article page slot. Empty = no manual unit. */
+  adsenseArticleSlot: string;
+}
+
+const ADSENSE_CLIENT_RE = /^ca-pub-\d{10,20}$/;
+const ADSENSE_SLOT_RE = /^\d{5,20}$/;
+
+/** Normalizes a stored publisher ID ("ca-pub-…", "pub-…", "1234…") or ''. */
+function coerceAdsenseClient(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const id = value.trim();
+  const normalized = id.startsWith('ca-pub-') ? id : id.startsWith('pub-') ? `ca-${id}` : '';
+  return ADSENSE_CLIENT_RE.test(normalized) ? normalized : '';
+}
+
+/** A stored ad-unit slot ID is a plain number string, or ''. */
+function coerceAdsenseSlot(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const id = value.trim();
+  return ADSENSE_SLOT_RE.test(id) ? id : '';
 }
 
 /** The hard-coded identity — also the fallback for every public page. */
@@ -29,6 +51,8 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   description:
     'A blogging and news channel — stories you will actually want to talk about.',
   socials: [],
+  adsenseClient: '',
+  adsenseArticleSlot: '',
 };
 
 export const DEFAULT_SOCIAL_SLOTS = ['X / Twitter', 'Instagram', 'YouTube', 'LinkedIn'] as const;
@@ -58,6 +82,8 @@ function coerceSettings(value: unknown): SiteSettings | null {
         ? raw.description.slice(0, 300)
         : DEFAULT_SITE_SETTINGS.description,
     socials,
+    adsenseClient: coerceAdsenseClient(raw.adsenseClient),
+    adsenseArticleSlot: coerceAdsenseSlot(raw.adsenseArticleSlot),
   };
 }
 
