@@ -62,8 +62,11 @@ export const GET: APIRoute = async ({ url, locals }) => {
       );
     }
 
-    // Background housekeeping: drop raw events older than 120 days.
-    void sb.rpc('analytics_prune', { p_days: 120 }).catch(() => {});
+    // Background housekeeping: drop raw events older than 120 days. Note:
+    // supabase-js builders are thenables, NOT native Promises — they have
+    // then() but no .catch(), so call .catch() only after wrapping in
+    // Promise.resolve() (or just await inside a try/catch).
+    void Promise.resolve(sb.rpc('analytics_prune', { p_days: 120 })).catch(() => {});
 
     return json({
       from,
