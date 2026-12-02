@@ -75,6 +75,18 @@ const socialImageUrl = imageUrl ?? absoluteUrl('/og-default.png');
     {allJsonLd.map((entry) => (
       <script type="application/ld+json" set:html={JSON.stringify(entry)} />
     ))}
+
+    <!-- Google AdSense loader — only emitted once the owner pastes their
+         publisher ID in /studio/settings. Empty setting = no script = the
+         site stays completely ad-free and loads no third-party JS. -->
+    {site.adsenseClient && (
+      <script
+        is:inline
+        async
+        src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${site.adsenseClient}`}
+        crossorigin="anonymous"
+      />
+    )}
   </head>
   <body class="flex min-h-dvh flex-col bg-paper font-sans text-ink-900 dark:bg-ink-950 dark:text-ink-50">
     <SiteHeader siteName={site.name} />
