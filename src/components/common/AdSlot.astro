@@ -1,0 +1,54 @@
+---
+import { getSiteSettings } from '../../lib/site-settings';
+
+/**
+ * AdSlot — a Google AdSense unit rendered from site settings.
+ *
+ * Fully settings-driven: the publisher ID lives in /studio/settings
+ * (site_settings.adsenseClient), so nothing is hard-coded and nothing
+ * changes on the live site until the owner pastes their AdSense IDs
+ * there. Until then — and whenever the fields are cleared — this
+ * component renders absolutely nothing, so the site stays ad-free.
+ *
+ * The loader script itself lives in PublicLayout's <head> (also gated on
+ * the same setting), which is the piece Google's "Auto ads" needs. This
+ * component adds the manual unit below an article's body once the owner
+ * creates a Display ad unit and pastes its numeric slot ID.
+ *
+ * The fallback wrapper reserves no space and injects no markup when ads
+ * are disabled, so page layout never shifts waiting for an ad.
+ */
+
+interface Props {
+  /** Which configured slot to use. 'article' = the after-body unit. */
+  variant?: 'article';
+}
+
+const { variant = 'article' } = Astro.props;
+
+// Never throws: getSiteSettings falls back to the defaults (ads off).
+const site = await getSiteSettings();
+const client = site.adsenseClient;
+const slot = variant === 'article' ? site.adsenseArticleSlot : '';
+---
+
+{
+  client && slot ? (
+    <aside
+      class="my-10 overflow-hidden"
+      aria-label="Advertisement — supports this publication"
+    >
+      <ins
+        class="adsbygoogle"
+        style="display:block"
+        data-ad-client={client}
+        data-ad-slot={slot}
+        data-ad-format="auto"
+        data-full-width-responsive="true"
+      />
+      <script is:inline>
+        (adsbygoogle = window.adsbygoogle || []).push({});
+      </script>
+    </aside>
+  ) : null
+}
